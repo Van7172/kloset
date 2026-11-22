@@ -30,6 +30,21 @@ if ($urlPublica === null) {
 		. ($subcarpeta !== '' ? $subcarpeta . '/' : '');
 }
 
+$secretoJwt = getenv('KLOSET_JWT_SECRET') ?: 'kloset-dev-secret-cambiar-en-produccion';
+$hostActual = strtolower((string) parse_url('http://' . (string) ($_SERVER['HTTP_HOST'] ?? ''), PHP_URL_HOST));
+$ipRemota = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+$esEntornoLocal = in_array(PHP_SAPI, ['cli', 'phpdbg'], true)
+	|| (
+		in_array($hostActual, ['localhost', '127.0.0.1'], true)
+		&& in_array($ipRemota, ['127.0.0.1', '::1'], true)
+	);
+
+if (!$esEntornoLocal && $secretoJwt === 'kloset-dev-secret-cambiar-en-produccion') {
+	error_log('Kloset · configuración JWT insegura: define KLOSET_JWT_SECRET fuera del entorno local.');
+	http_response_code(500);
+	exit('Error interno del servidor.');
+}
+
 return [
 	'server' => [
 		'url' => $urlPublica,
@@ -40,7 +55,7 @@ return [
 		'name' => getenv('KLOSET_DB_NAME') ?: 'kloset_bd',
 		'user' => getenv('KLOSET_DB_USER') ?: 'root',
 		'password' => getenv('KLOSET_DB_PASS') ?: '',
-		'port' => getenv('KLOSET_DB_PORT') ?: '3307',
+		'port' => getenv('KLOSET_DB_PORT') ?: '3306',
 	],
 	'plantilla' => [
 		'front' => 'kloset',
@@ -55,7 +70,7 @@ return [
 	],
 	'jwt' => [
 		// En producción define KLOSET_JWT_SECRET; el valor de abajo es solo para XAMPP.
-		'secret' => getenv('KLOSET_JWT_SECRET') ?: 'kloset-dev-secret-cambiar-en-produccion',
+		'secret' => $secretoJwt,
 		'ttl' => 86400,
 	],
 ];
