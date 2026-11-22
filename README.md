@@ -7,6 +7,21 @@ Sistema de venta de ropa deportiva con recomendación de tallas y vista de silue
 - XAMPP (Apache + MySQL + PHP 8+)
 - Node.js 18+
 
+## Estados de postventa
+
+En una instalación existente, aplica `database/migrations/2026-11-09_postventa.sql`,
+`database/migrations/2026-11-09_postventa_procedimientos.sql` y luego
+`database/migrations/2026-11-17_postventa_estados_envio.sql`. Después aplica, en
+orden, `database/migrations/2026-11-20_historial_origen_postventa.sql`,
+`database/migrations/2026-11-20_postventa_integracion_pedidos.sql` y
+`database/migrations/2026-11-20_postventa_unicidad_pedido.sql`.
+
+La migración `2026-11-20_postventa_integracion_pedidos.sql` añade `reembolsado`
+al ENUM de `estado_pedido` en `pedidos`. La migración
+`2026-11-17_postventa_estados_envio.sql` amplía el ENUM sin actualizar ni
+eliminar registros; los estados vacíos heredados se interpretan desde el último
+evento de `historial_solicitudes_postventa`.
+
 ## Migración de catálogo y panel (octubre de 2026)
 
 Antes de actualizar, guarda una copia de la base. Comprueba el ID del rol
@@ -33,20 +48,25 @@ vacía. La entrega estimada es cinco días calendario posteriores a esa fecha. E
 proyecto usa la zona horaria America/Lima para nuevas operaciones.
 
 Los pagos son simulados y el servidor valida la tarjeta de prueba antes de
-registrar el pedido. Solo el cliente cancela pedidos pagados o en preparación;
-el stock vuelve una vez y el pago queda aprobado sin un reembolso ficticio. Al
-pasar a reparto se genera un código de ocho dígitos que solo el dueño puede
-consultar; el administrador lo necesita para confirmar la entrega.
+registrar el pedido. El cliente solo puede cancelar pedidos `pagado` o
+`en_preparacion`; el stock vuelve inmediatamente una sola vez y se registra un
+reembolso simulado.
+
+Desde `en_reparto`, solo el administrador puede cancelar el pedido y debe usar
+el código de anulación de ocho dígitos del cliente. Esta cancelación genera un
+retorno físico pendiente y no devuelve el stock directamente. Al pasar a reparto
+se genera un código de ocho dígitos que solo el dueño puede consultar; el
+administrador lo necesita para confirmar la entrega.
 
 Para verificar esta versión en la instalación local, ejecuta
 `php tests/smoke_admin_v2.php`, `php tests/customer_v2.php` y
 `php tests/browser_v2.php`. Las pruebas de navegador usan Chrome y Playwright de la instalación
 local de Codex; recorre el panel, la tienda, pagos simulados y entregas. Crea
 datos temporales, cambia momentáneamente la clave del administrador para el
-acceso automatizado y restaura su hash original al terminar. Los scripts
+acceso automatizado y restaura su hash original al terminar. Los scripts obsoletos
 `tests/admin_flows.php`, `tests/customer_flows.php`, `tests/usuarios_panel.php`
-y `tests/usuarios_panel_browser.php` documentan flujos anteriores y conservan
-expectativas que ya no aplican.
+y `tests/usuarios_panel_browser.php` se conservan sin ejecutar ni ampliar; solo
+documentan flujos anteriores y expectativas que ya no aplican.
 
 ## Instalación
 
