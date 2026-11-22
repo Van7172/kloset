@@ -158,7 +158,7 @@ class Pedidos
 					':variante' => $item['id_variante'],
 					':minimo' => $item['cantidad_carrito_item'],
 				]);
-				if ($descontarStock->rowCount() !== 1) throw new \RuntimeException('Stock insuficiente al confirmar');
+				if ($descontarStock->rowCount() !== 1) throw new \RuntimeException('STOCK_INSUFICIENTE:' . $item['nombre_producto']);
 				$stockSth = $con->prepare('SELECT stock_variante FROM productos_variantes WHERE id_variante=?');
 				$stockSth->execute([(int)$item['id_variante']]);
 				if ((int)$stockSth->fetchColumn() === 0) {
@@ -224,6 +224,10 @@ class Pedidos
 		} catch (\Throwable $e) {
 			$con->rollBack();
 			error_log('Kloset · fallo al crear pedido: ' . $e->getMessage());
+			if (str_starts_with($e->getMessage(), 'STOCK_INSUFICIENTE:')) {
+				$nombreProducto = substr($e->getMessage(), strlen('STOCK_INSUFICIENTE:'));
+				return ['status' => 'error', 'message' => "Ya no hay stock suficiente de {$nombreProducto}. Actualiza tu bolsa."];
+			}
 			return ['status' => 'error', 'message' => 'No se pudo registrar el pedido, vuelve a intentarlo'];
 		}
 
