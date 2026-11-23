@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, isAbortError, type ApiProducto } from '../services/api';
+import { api, isAbortError, type ApiCategoria, type ApiProducto } from '../services/api';
 import { useProfile } from '../store/KlosetContext';
 import { CORTES, money, tallaRecomendada, type Corte } from '../lib/fit';
 import { Marco } from '../components/Marco';
@@ -8,14 +8,31 @@ import { Seo } from '../components/Seo';
 import { HomeScrollShowcase } from '../components/HomeScrollShowcase';
 
 const ASSETS = (window as Window & { __KLOSET_ASSETS__?: string }).__KLOSET_ASSETS__ ?? '';
-const categorias = [
-  { nombre: 'Camisetas', imagen: ASSETS + '/imagenes/camisetas.webp' },
-  { nombre: 'Mallas', imagen: ASSETS + '/imagenes/mallas.webp' },
-  { nombre: 'Shorts', imagen: ASSETS + '/imagenes/shorts.webp' },
-  { nombre: 'Capas', imagen: ASSETS + '/imagenes/capas.webp' },
-  { nombre: 'Tops', imagen: ASSETS + '/imagenes/tops.webp' },
-  { nombre: 'Pantalones', imagen: ASSETS + '/imagenes/pantalones.webp' },
-];
+
+const coloresMuestra: Record<string, string> = {
+  amarillo: 'yellow', azul: 'blue', beige: 'beige', blanco: 'white', celeste: 'skyblue',
+  cobre: 'peru', crema: 'cornsilk', dorado: 'gold', fucsia: 'fuchsia', gris: 'gray',
+  lila: 'plum', marron: 'saddlebrown', naranja: 'orange', negro: 'black', plateado: 'silver',
+  morado: 'purple', rojo: 'red', rosa: 'pink', rosado: 'pink', verde: 'green',
+  vino: 'maroon', 'azul marino': 'navy', 'verde oliva': 'olive',
+};
+
+function colorParaMuestra(nombre: string) {
+  const normalizado = nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return coloresMuestra[normalizado];
+}
+
+function TarjetaCategoria({ categoria, onSelect }: { categoria: ApiCategoria; onSelect: (id: number) => void }) {
+  const [imagenFallida, setImagenFallida] = useState(false);
+  return <button type="button" className="home-category" onClick={() => onSelect(categoria.id_categoria)}>
+    <span className="home-category-photo">
+      {categoria.url_imagen_categoria && !imagenFallida
+        ? <img src={categoria.url_imagen_categoria} alt="" loading="lazy" onError={() => setImagenFallida(true)} />
+        : <span className="home-category-fallback" aria-hidden="true">KLOSET</span>}
+    </span>
+    <strong>{categoria.nombre_categoria}</strong><small>Ver más <span aria-hidden="true">→</span></small>
+  </button>;
+}
 
 function Icono({ nombre }: { nombre: 'escudo' | 'cambio' | 'ajuste' | 'soporte' | 'reloj' | 'envio' }) {
   const trazos = {
@@ -51,12 +68,16 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
   const [searchParams] = useSearchParams();
   const categoriaUrl = searchParams.get('categoria') ?? 'Todo';
   const [productos, setProductos] = useState<ApiProducto[]>([]);
+  const [categorias, setCategorias] = useState<ApiCategoria[]>([]);
+  const [coloresSeleccionados, setColoresSeleccionados] = useState<Record<number, number>>({});
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState(categoriaUrl);
+  const [cat, setCat] = useState('Todo');
   const [precioHasta, setPrecioHasta] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [error, setError] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [errorCategorias, setErrorCategorias] = useState('');
+  const [cargandoCategorias, setCargandoCategorias] = useState(true);
   const productosPorPagina = 16;
 
   useEffect(() => {
@@ -75,8 +96,24 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    api.categorias({ signal: controller.signal }).then((res) => {
+      if (controller.signal.aborted) return;
+      if (res.status === 'success') setCategorias(res.categorias ?? []);
+      else setErrorCategorias('No se pudieron cargar las categorías.');
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted && !isAbortError(error)) {
+        setErrorCategorias('No pudimos cargar las categorías. Vuelve a intentarlo en un momento.');
+      }
+    }).finally(() => {
+      if (!controller.signal.aborted) setCargandoCategorias(false);
+    });
+    return () => controller.abort();
+  }, []);
+
   const mostrados = useMemo(() => productos.filter((p) =>
-    (cat === 'Todo' || p.nombre_categoria === cat) &&
+    (cat === 'Todo' || String(p.id_categoria ?? '') === cat) &&
     (!q || (p.codigo_producto + ' ' + p.nombre_producto + ' ' + (p.nombre_categoria ?? '')).toLowerCase().includes(q.toLowerCase())) &&
     (!precioHasta || Number(p.precio_producto) <= precioHasta)
   ), [productos, cat, q, precioHasta]);
@@ -89,11 +126,16 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
   }, [irAlCatalogo]);
 
   useEffect(() => {
-    const categoriasValidas = ['Todo', ...categorias.map((item) => item.nombre)];
-    setCat(categoriasValidas.includes(categoriaUrl) ? categoriaUrl : 'Todo');
+    if (cargandoCategorias) return;
+    const categoria = categorias.find((item) =>
+      String(item.id_categoria) === categoriaUrl
+      || item.url_categoria === categoriaUrl
+      || item.nombre_categoria === categoriaUrl
+    );
+    setCat(categoria ? String(categoria.id_categoria) : 'Todo');
     setQ('');
     setPagina(1);
-  }, [categoriaUrl]);
+  }, [categoriaUrl, categorias, cargandoCategorias]);
 
   useEffect(() => {
     setPagina(1);
@@ -101,8 +143,8 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
 
   const talla = tallaRecomendada(medidas, corte);
 
-  function elegirCategoria(nombre: string) {
-    navigate('/catalogo?categoria=' + encodeURIComponent(nombre));
+  function elegirCategoria(id?: number) {
+    navigate(id ? '/catalogo?categoria=' + encodeURIComponent(String(id)) : '/catalogo');
   }
 
   const listadoCatalogo = (
@@ -119,36 +161,75 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
             <span className="text-xs text-soft">{mostrados.length} prendas</span>
           </div>
           <label className="mb-6 block border-b border-rule pb-5">
-            <span className="mb-2 block font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">Buscar</span>
+            <span className="mb-2 block kl-type-label font-semibold uppercase tracking-[0.12em] text-soft">Buscar</span>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar prendas" className="min-h-10 w-full border-b border-ink bg-transparent text-sm text-ink outline-none placeholder:text-soft" />
           </label>
           <div className="mb-6 border-b border-rule pb-5">
-            <h3 className="mb-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">Categoría</h3>
+            <h3 className="mb-3 kl-type-label font-semibold uppercase tracking-[0.12em] text-soft">Categoría</h3>
             <div className="space-y-1">
-              {['Todo', ...categorias.map((c) => c.nombre)].map((nombre) => <button key={nombre} type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${cat === nombre ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => setCat(nombre)}><span className="mr-2 text-soft">{cat === nombre ? '●' : '○'}</span>{nombre}</button>)}
+              <button type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${cat === 'Todo' ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => elegirCategoria()}><span className="mr-2 text-soft">{cat === 'Todo' ? '●' : '○'}</span>Todo</button>
+              {categorias.map((categoria) => {
+                const id = String(categoria.id_categoria);
+                return <button key={categoria.id_categoria} type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${cat === id ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => elegirCategoria(categoria.id_categoria)}><span className="mr-2 text-soft">{cat === id ? '●' : '○'}</span>{categoria.nombre_categoria}</button>;
+              })}
+              {cargandoCategorias && <p className="kl-type-meta text-soft" role="status">Cargando categorías…</p>}
+              {errorCategorias && <p className="kl-type-meta text-red" role="alert">{errorCategorias}</p>}
             </div>
           </div>
           <div className="mb-6 border-b border-rule pb-5">
-            <h3 className="mb-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">Precio máximo</h3>
+            <h3 className="mb-3 kl-type-label font-semibold uppercase tracking-[0.12em] text-soft">Precio máximo</h3>
             <input type="range" min={0} max={precioMaximo || 1} step="1" value={precioHasta || precioMaximo || 1} onChange={(event) => setPrecioHasta(Number(event.target.value))} aria-label="Precio máximo" className="w-full cursor-pointer" />
             <div className="mt-2 flex justify-between text-xs text-soft"><span>S/ 0</span><span>{money(precioHasta || precioMaximo)}</span></div>
           </div>
           <div className="border-b border-rule pb-5">
-            <h3 className="mb-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">Corte</h3>
+            <h3 className="mb-3 kl-type-label font-semibold uppercase tracking-[0.12em] text-soft">Corte</h3>
             <div className="space-y-1">
               {CORTES.map((opcion) => <button key={opcion} type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${corte === opcion ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => setCorte(opcion as Corte)}><span className="mr-2 text-soft">{corte === opcion ? '●' : '○'}</span>{opcion}</button>)}
             </div>
           </div>
-          <Link to="/medidas" className="mt-5 block border-b border-ink pb-1 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">Descubre tu talla <span aria-hidden="true">→</span></Link>
+          <Link to="/medidas" className="mt-5 block border-b border-ink pb-1 kl-type-label font-semibold uppercase tracking-[0.08em] text-ink">Descubre tu talla <span aria-hidden="true">→</span></Link>
         </aside>
         <div className="min-w-0">
           {error && <div className="home-message" role="alert">{error}</div>}
           {!error && !cargando && mostrados.length === 0 && <p className="home-message">{productos.length === 0 ? 'Todavía no hay productos publicados.' : 'Ninguna prenda coincide con tu búsqueda.'}</p>}
           <div className="home-product-grid">
-            {productosVisibles.map((p, i) => <Link key={p.id_producto} to={'/producto/' + p.url_producto} className="home-product">
-              <Marco src={p.url_imagen} alt={p.nombre_producto} etiqueta="foto de producto" className="p-3" prioridad={i < 4}>{tienePerfil && <div className="home-size-tag">TU TALLA · {talla}</div>}</Marco>
-              <div className="home-product-details"><div><strong>{p.nombre_producto}</strong><small>{p.codigo_producto ? `${p.codigo_producto} · ` : ''}{corte} · {p.nombre_categoria ?? 'Sin categoría'}</small></div><span>{money(Number(p.precio_producto))}</span></div>
-            </Link>)}
+            {productosVisibles.map((p, i) => {
+              const colores = p.colores ?? [];
+              const colorSeleccionadoId = coloresSeleccionados[p.id_producto];
+              const colorSeleccionado = colores.find((color) => color.id_color === colorSeleccionadoId);
+              const destino = '/producto/' + p.url_producto + (colorSeleccionado ? `?color=${colorSeleccionado.id_color}` : '');
+              return <article key={p.id_producto} className="home-product">
+                <Link to={destino} aria-label={`Ver ${p.nombre_producto}`} className="block">
+                  <Marco src={colorSeleccionado?.url_imagen || p.url_imagen} alt={p.nombre_producto} etiqueta="foto de producto" className="p-3" prioridad={i < 4}>{tienePerfil && <div className="home-size-tag">TU TALLA · {talla}</div>}</Marco>
+                </Link>
+                {colores.length > 0 && <div className="mt-2 flex min-h-10 flex-wrap items-center gap-1.5" role="group" aria-label={`Colores de ${p.nombre_producto}`}>
+                  {colores.map((color) => {
+                    const agotado = Number(color.stock_disponible) <= 0;
+                    const muestra = colorParaMuestra(color.nombre_color);
+                    const seleccionado = colorSeleccionadoId === color.id_color;
+                    return <button
+                      key={color.id_color}
+                      type="button"
+                      onClick={() => setColoresSeleccionados((actual) => ({ ...actual, [p.id_producto]: color.id_color }))}
+                      aria-label={`${color.nombre_color}${agotado ? ', agotado' : ''}`}
+                      aria-pressed={seleccionado}
+                      title={`${color.nombre_color}${agotado ? ' · Agotado' : ''}`}
+                      className={`relative flex h-9 min-w-9 items-center justify-center rounded-full border px-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red ${seleccionado ? 'ring-2 ring-red ring-offset-1' : ''} ${agotado ? 'opacity-55' : ''}`}
+                      style={{ borderColor: seleccionado ? 'var(--red)' : 'var(--rule)' }}
+                    >
+                      {muestra
+                        ? <span aria-hidden="true" className="relative h-5 w-5 rounded-full border border-ink/20" style={{ backgroundColor: muestra }}>
+                            {agotado && <span className="absolute left-0 top-1/2 h-px w-full -rotate-45 bg-red" />}
+                          </span>
+                        : <span aria-hidden="true" className="max-w-14 truncate font-narrow text-xs uppercase text-ink">{color.nombre_color}</span>}
+                    </button>;
+                  })}
+                </div>}
+                <Link to={destino} className="block">
+                  <div className="home-product-details"><div><strong>{p.nombre_producto}</strong><small>{p.codigo_producto ? `${p.codigo_producto} · ` : ''}{corte} · {p.nombre_categoria ?? 'Sin categoría'}</small></div><span>{money(Number(p.precio_producto))}</span></div>
+                </Link>
+              </article>;
+            })}
           </div>
           {paginas > 1 && <nav className="mt-8 flex items-center justify-center gap-2 border-t border-rule pt-5" aria-label="Paginación del catálogo">
             <button type="button" onClick={() => setPagina((actual) => Math.max(1, actual - 1))} disabled={paginaVisible === 1} className="min-h-10 min-w-10 cursor-pointer border border-rule bg-transparent px-3 font-narrow text-xs uppercase disabled:cursor-default disabled:opacity-40" aria-label="Página anterior">←</button>
@@ -168,7 +249,7 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
   }
 
   return <div className="home home-full">
-    <Seo title="Kloset | Ropa que ya sabe cómo te queda" description="Ropa deportiva que combina comodidad, estilo y tu talla ideal. Explora camisetas, mallas, shorts, capas, tops y pantalones en Kloset." path="/" />
+    <Seo title="Kloset | Ropa que ya sabe cómo te queda" description="Ropa deportiva que combina comodidad, estilo y tu talla ideal. Explora nuestras categorías y encuentra prendas para tu rutina." path="/" />
 
     <HomeScrollShowcase />
   
@@ -185,10 +266,10 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
         <Link to="/catalogo" className="home-text-link">Ver catálogo completo <span aria-hidden="true">→</span></Link>
       </div>
       <div className="home-category-grid">
-        {categorias.map((item) => <button key={item.nombre} type="button" className="home-category" onClick={() => elegirCategoria(item.nombre)}>
-          <span className="home-category-photo"><img src={item.imagen} alt="" loading="lazy" /></span>
-          <strong>{item.nombre}</strong><small>Ver más <span aria-hidden="true">→</span></small>
-        </button>)}
+        {cargandoCategorias && <p className="home-message" role="status">Cargando categorías…</p>}
+        {!cargandoCategorias && errorCategorias && <p className="home-message" role="alert">{errorCategorias}</p>}
+        {!cargandoCategorias && !errorCategorias && categorias.length === 0 && <p className="home-message">No hay categorías activas por el momento.</p>}
+        {!errorCategorias && categorias.map((categoria) => <TarjetaCategoria key={categoria.id_categoria} categoria={categoria} onSelect={elegirCategoria} />)}
       </div>
     </section>
 

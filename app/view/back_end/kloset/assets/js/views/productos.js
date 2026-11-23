@@ -69,7 +69,7 @@
     const nombre = fila.querySelector('.kl-product-name').textContent;
     Kloset.confirmarEliminar({
       titulo: '¿Eliminar "' + nombre + '"?',
-      texto: 'Solo se eliminará si no existen pedidos o bolsas asociados. Si se vendió, desactívalo.',
+      texto: 'Solo se eliminará si no hay pedidos, bolsas ni historial de inventario asociado. Si tiene historial, desactívalo.',
       onConfirmar: async () => {
         const res = await Kloset.ajax('Productos', 'deleteProducto', { id });
         if (res.status !== 'success') return Kloset.toast(res.message || 'No se pudo eliminar', 'error');
@@ -94,6 +94,7 @@
     const metodo = form.elements.id.value ? 'updateProducto' : 'store';
     const res = await Kloset.ajax('Productos', metodo, new FormData(form));
     if (res.status !== 'success') return Kloset.reportarError('form-producto-error', res.message || 'No se pudo guardar');
+    if (res.id_operacion_ajuste) form.elements.id_operacion_ajuste.value = res.id_operacion_ajuste;
     Kloset.toast(res.message);
     Kloset.recargar();
   });

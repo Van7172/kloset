@@ -6,10 +6,22 @@
   const titulo = document.getElementById('cat-titulo');
   const kicker = document.getElementById('cat-kicker');
   const resumen = document.getElementById('cat-resumen');
+  const imagen = form.elements.imagen_categoria;
+  const imagenPreviewWrap = document.getElementById('cat-imagen-preview-wrap');
+  const imagenPreview = document.getElementById('cat-imagen-preview');
+  let previewTemporal = '';
+
+  function mostrarImagen(src) {
+    if (previewTemporal) URL.revokeObjectURL(previewTemporal);
+    previewTemporal = '';
+    imagenPreview.src = src || '';
+    imagenPreviewWrap.hidden = !src;
+  }
 
   function modoNuevo() {
     form.reset();
     form.elements.id.value = '';
+    mostrarImagen('');
     Kloset.showError('form-categoria-error', '');
     kicker.textContent = 'categorias · nueva fila';
     titulo.textContent = 'Nueva categoría';
@@ -33,6 +45,7 @@
     form.elements.url.value = cat.url_categoria || '';
     form.elements.descripcion.value = cat.descripcion_categoria || '';
     form.elements.estado.value = cat.estado_categoria || 'activo';
+    mostrarImagen(cat.url_imagen_categoria_publica || '');
 
     kicker.textContent = 'categorias · id_categoria ' + cat.id_categoria;
     titulo.textContent = cat.nombre_categoria;
@@ -80,6 +93,12 @@
   });
 
   form.elements.nombre.addEventListener('input', () => { form.elements.url.value = Kloset.slug(form.elements.nombre.value); });
+  imagen.addEventListener('change', () => {
+    const archivo = imagen.files?.[0];
+    if (!archivo) return;
+    mostrarImagen(URL.createObjectURL(archivo));
+    previewTemporal = imagenPreview.src;
+  });
 
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();

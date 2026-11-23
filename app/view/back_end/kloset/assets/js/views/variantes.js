@@ -78,7 +78,7 @@
   function eliminar(id, fila) {
     Kloset.confirmarEliminar({
       titulo: '¿Eliminar "' + fila.querySelector('.kl-mono').textContent + '"?',
-      texto: 'No se eliminará si esta variante participa en pedidos, bolsas o guardados.',
+      texto: 'No se eliminará si esta variante participa en pedidos, bolsas o guardados, o si tiene movimientos de inventario.',
       onConfirmar: async () => {
         const res = await Kloset.ajax('Variantes', 'deleteVariante', { id });
         if (res.status !== 'success') return Kloset.toast(res.message, 'error');
@@ -108,6 +108,7 @@
     if (duplicado) return Kloset.showError('form-variante-error', 'La combinación de producto, color, talla y corte ya existe');
     const res = await Kloset.ajax('Variantes', form.elements.id.value ? 'updateVariante' : 'store', new FormData(form));
     if (res.status !== 'success') return Kloset.reportarError('form-variante-error', res.message || 'No se pudo guardar');
+    if (res.id_operacion_ajuste) form.elements.id_operacion_ajuste.value = res.id_operacion_ajuste;
     Kloset.toast(res.message); Kloset.recargar();
   });
 

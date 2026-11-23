@@ -14,6 +14,7 @@ require $root . '/inc.core.php';
 require APP_UTILITIES . 'Libs.php';
 
 use Develoweb\App\Model\Conexion;
+use Develoweb\App\Model\Inventario;
 
 $credentialPath = $argv[1] ?? '';
 $credentialDir = $credentialPath !== '' ? realpath(dirname($credentialPath)) : false;
@@ -84,11 +85,20 @@ function demoOrder(PDO $db, int $user, int $address, array $lines, string $state
     $order = (int) $db->lastInsertId();
 
     $insertItem = $db->prepare('INSERT INTO pedidos_items (id_pedido, id_variante, cantidad_pedido_item, precio_unitario_pedido_item) VALUES (?, ?, ?, ?)');
-    $takeStock = $db->prepare('UPDATE productos_variantes SET stock_variante = stock_variante - ? WHERE id_variante = ? AND stock_variante >= ?');
-    foreach ($items as [$variantId, $qty, $price]) {
+    foreach ($items as $linea => [$variantId, $qty, $price]) {
         $insertItem->execute([$order, $variantId, $qty, number_format($price, 2, '.', '')]);
-        $takeStock->execute([$qty, $variantId, $qty]);
-        if ($takeStock->rowCount() !== 1) throw new RuntimeException('Stock insuficiente para el pedido demo.');
+        $movimiento = Inventario::salida(
+            $db,
+            (int) $variantId,
+            (int) $qty,
+            'venta',
+            null,
+            'Descuento por pedido ficticio de demostración',
+            $order,
+            null,
+            'demo:venta:' . $order . ':' . $linea . ':' . $variantId . ':' . $qty
+        );
+        if ($movimiento !== Inventario::APLICADO) throw new RuntimeException('No se pudo registrar el descuento de stock del pedido demo.');
     }
 
     $db->prepare('INSERT INTO pagos (id_pedido, metodo_pago, marca_pago, ultimos_digitos_pago, monto_pago, estado_pago, id_transaccion_pasarela_pago)
@@ -143,9 +153,27 @@ try {
 
     demoOrder($db, $ana, $anaAddress, [['malla-vector-long', 1], ['camiseta-tempo-dry', 1]], 'en_preparacion');
     demoOrder($db, $luis, $luisAddress, [['short-split-5', 2]], 'enviado');
-    $db->prepare("UPDATE productos_variantes SET stock_variante = 4 WHERE id_producto =
-        (SELECT id_producto FROM productos WHERE url_producto = 'malla-vector-long')
-        AND talla_variante = 'XS' AND corte_variante = 'Slim'")->execute();
+    $varianteDemo = $db->prepare("SELECT v.id_variante FROM productos_variantes v
+        INNER JOIN productos p ON p.id_producto = v.id_producto
+        WHERE p.url_producto = 'malla-vector-long' AND v.talla_variante = 'XS' AND v.corte_variante = 'Slim'");
+    $varianteDemo->execute();
+    $idVarianteDemo = (int) $varianteDemo->fetchColumn();
+    if ($idVarianteDemo) {
+        $movimiento = Inventario::ajustar(
+            $db,
+            $idVarianteDemo,
+            4,
+            'ajuste_manual',
+            null,
+            'Ajuste de stock inicial del catálogo de demostración',
+            null,
+            null,
+            'demo:ajuste_stock:malla-vector-long:XS:Slim'
+        );
+        if (!in_array($movimiento, [Inventario::APLICADO, Inventario::SIN_CAMBIO], true)) {
+            throw new RuntimeException('No se pudo registrar el ajuste de stock del catálogo demo.');
+        }
+    }
 
     $db->prepare("INSERT INTO contactos (tema_contacto, nombre_contacto, correo_contacto, mensaje_contacto)
         VALUES ('talla', 'Luis Demo', 'luis.demo@kloset.test', 'Consulta ficticia: necesito orientación para elegir talla.')")->execute();

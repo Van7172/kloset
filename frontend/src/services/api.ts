@@ -8,8 +8,25 @@ export type ApiProducto = {
   url_producto: string;
   descripcion_producto: string | null;
   precio_producto: string;
+  id_categoria: number | null;
   nombre_categoria: string | null;
   url_categoria: string | null;
+  url_imagen: string | null;
+  colores?: ApiColorCatalogo[];
+};
+
+export type ApiCategoria = {
+  id_categoria: number;
+  nombre_categoria: string;
+  url_categoria: string;
+  url_imagen_categoria: string | null;
+};
+
+export type ApiColorCatalogo = {
+  id_producto: number;
+  id_color: number;
+  nombre_color: string;
+  stock_disponible: number;
   url_imagen: string | null;
 };
 
@@ -96,6 +113,7 @@ export type ApiPedido = {
   direccion_envio_cliente?: string;
   ciudad_envio_cliente?: string;
   referencia_envio_cliente?: string | null;
+  reembolso_parcial_confirmado?: boolean | number;
   historial?: { estado: string; comentario: string | null; fecha: string }[];
   transportista_pedido?: string | null;
   entrega_estimada_pedido?: string | null;
@@ -110,10 +128,11 @@ export type ApiPedido = {
 
 export type ApiSolicitudPostventa = {
   id_solicitud_postventa: number;
-  id_pedido: number;
+  id_pedido: number | string;
   codigo_pedido?: string;
   tipo_solicitud: 'reembolso' | 'cambio';
   estado_solicitud: string;
+  estado_descriptivo?: string;
   motivo_solicitud: string;
   descripcion_solicitud?: string;
   importe_aprobado?: string | number | null;
@@ -125,6 +144,12 @@ export type ApiSolicitudPostventa = {
   correo?: string;
   metodo_pago?: string | null;
   marca_pago?: string | null;
+  reembolso?: {
+    importe_reembolso: string | number;
+    tipo_reembolso: string;
+    estado_reembolso: string;
+    fecha_completado?: string | null;
+  } | null;
   items?: ApiItemPostventa[];
   cambios?: ApiCambioPostventa[];
   historial?: ApiHistorialPostventa[];
@@ -136,6 +161,11 @@ export type ApiCambioPostventa = {
   id_item_postventa: number;
   estado_cambio: string;
   codigo_confirmacion?: string | null;
+  producto_reemplazo?: string;
+  color_reemplazo?: string;
+  talla_reemplazo?: string;
+  corte_reemplazo?: string;
+  sku_reemplazo?: string;
   fecha_preparacion?: string | null;
   fecha_reparto?: string | null;
   fecha_completado?: string | null;
@@ -147,6 +177,8 @@ export type ApiItemPostventa = {
   id_variante: number;
   cantidad: number;
   importe_item: string | number;
+  cantidad_reembolsada?: number | null;
+  importe_reembolsado?: string | number | null;
   nombre_producto_compra: string;
   nombre_color_compra: string;
   talla_compra: string;
@@ -163,7 +195,8 @@ export type ApiHistorialPostventa = {
 };
 
 export type ApiEvidenciaPostventa = {
-  ruta_evidencia: string;
+  id_evidencia_postventa: number;
+  ruta_evidencia?: string;
   tipo_mime_evidencia: string;
   fecha_creacion: string;
 };
@@ -248,7 +281,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const execute = async (): Promise<T> => {
     const headers = new Headers(options.headers);
-    if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+    const formData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+    if (!formData && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     if (token) headers.set('Authorization', `Bearer ${token}`);
 
     const controller = new AbortController();
@@ -315,6 +349,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   health: (options?: RequestOptions) => request<{ status: string }>('/health', options),
   configuracion: (options?: RequestOptions) => request<{ status: string; tolerancia_cm: number }>('/config', options),
+  categorias: (options?: RequestOptions) => request<{ status: string; categorias: ApiCategoria[] }>('/categorias', options),
 
   contacto: (datos: { tema: string; nombre: string; correo: string; telefono: string; mensaje: string; sitio: string }) =>
     request<{ status: string; message?: string }>('/contacto', {
@@ -411,7 +446,8 @@ export const api = {
 
   postventa: {
     listar: (options?: RequestOptions) => request<{ status: string; message?: string; solicitudes?: ApiSolicitudPostventa[] }>('/postventa', options),
-    detalle: (id: number, options?: RequestOptions) => request<{ status: string; message?: string; solicitud?: ApiSolicitudPostventa; items?: ApiItemPostventa[]; cambios?: ApiCambioPostventa[]; historial?: ApiHistorialPostventa[]; evidencias?: ApiEvidenciaPostventa[] }>(`/postventa/detalle?id=${id}`, options),
+    detalle: (id: number, options?: RequestOptions) => request<{ status: string; message?: string; solicitud?: ApiSolicitudPostventa; reembolso?: ApiSolicitudPostventa['reembolso']; items?: ApiItemPostventa[]; cambios?: ApiCambioPostventa[]; historial?: ApiHistorialPostventa[]; evidencias?: ApiEvidenciaPostventa[] }>(`/postventa/detalle?id=${id}`, options),
+    crear: (datos: FormData, options?: RequestOptions) => request<{ status: string; message?: string; id_solicitud_postventa?: number }>('/postventa', { ...options, method: 'POST', body: datos }),
   },
 
   direcciones: {

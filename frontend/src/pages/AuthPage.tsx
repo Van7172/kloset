@@ -171,8 +171,8 @@ export function AuthPage() {
     <Seo title="Entrar o crear cuenta" description="Accede a tu cuenta Kloset para guardar tus medidas, tu bolsa y tus pedidos." path="/entrar" noindex />
     <div className="w-full">
       <p className="mb-3 font-narrow text-xs uppercase tracking-[0.14em] text-soft">{verificandoRegistro ? 'Paso 2 de 2' : 'Tu cuenta Kloset'}</p>
-      <h1 className="mb-3 font-display text-[36px] leading-[1.08] tracking-[-0.025em]">{verificandoRegistro ? 'Verifica tu correo electrónico' : modo === 'signup' ? 'Encuentra tu talla y guárdala.' : 'Vuelve a tu talla.'}</h1>
-      <p className="mb-6 max-w-[45ch] text-[15px] leading-[1.65] text-body">{verificandoRegistro ? <>Se envió un código de verificación de 6 dígitos al <strong className="break-all text-ink">{correo.trim()}</strong>.</> : modo === 'signup' ? 'Crea una cuenta para conservar tu perfil, favoritos, direcciones y pedidos.' : 'Entra para continuar con tu bolsa y consultar tus pedidos.'}</p>
+      <h1 className="mb-3 kl-type-page">{verificandoRegistro ? 'Verifica tu correo electrónico' : modo === 'signup' ? 'Encuentra tu talla y guárdala.' : 'Vuelve a tu talla.'}</h1>
+      <p className="mb-6 max-w-[45ch] kl-type-body text-body">{verificandoRegistro ? <>Se envió un código de verificación de 6 dígitos al <strong className="break-all text-ink">{correo.trim()}</strong>.</> : modo === 'signup' ? 'Crea una cuenta para conservar tu perfil, favoritos, direcciones y pedidos.' : 'Entra para continuar con tu bolsa y consultar tus pedidos.'}</p>
       {!verificandoRegistro && <div className="mb-5 flex border border-ink">
         {(['login', 'signup'] as const).map((opcion) => <button key={opcion} type="button" onClick={() => { setModo(opcion); setError(''); }} className="min-h-12 flex-1 cursor-pointer border-none font-narrow text-sm font-semibold uppercase tracking-[0.08em]" style={{ background: modo === opcion ? 'var(--ink)' : 'transparent', color: modo === opcion ? 'var(--paper)' : 'var(--ink)' }}>{opcion === 'login' ? 'Entrar' : 'Crear cuenta'}</button>)}
       </div>}

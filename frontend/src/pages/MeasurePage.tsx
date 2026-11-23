@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth, useProfile } from '../store/KlosetContext';
 import { RANGOS_MEDIDAS, type Medidas } from '../lib/fit';
+import { useToast } from '../components/ToastNotifications';
 
 export function MeasurePage() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
   const { medidas, guardarPerfil } = useProfile();
+  const { notify } = useToast();
   const [valores, setValores] = useState<Medidas>(medidas);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -21,6 +23,7 @@ export function MeasurePage() {
       setError(fallo);
       return;
     }
+    notify(usuario ? 'Tus medidas se guardaron en tu cuenta.' : 'Tus medidas se guardaron en este dispositivo.', 'success');
     navigate(usuario ? '/cuenta' : '/catalogo');
   };
 
@@ -35,8 +38,8 @@ export function MeasurePage() {
         <section className="min-w-0">
           <div className="mb-6 h-[3px] max-w-[380px] bg-rule"><div className="h-full w-1/4 bg-red" /></div>
           <p className="mb-2 font-narrow text-xs font-semibold uppercase tracking-[0.14em] text-soft">Mis medidas</p>
-          <h1 className="mb-2 font-display text-[34px] leading-[1.08]">Ajuste de mis medidas</h1>
-          <p className="mb-6 max-w-[54ch] text-[14px] leading-[1.6] text-body">
+          <h1 className="mb-2 kl-type-page">Ajuste de mis medidas</h1>
+          <p className="mb-6 max-w-[54ch] kl-type-secondary text-body">
             Guarda tus medidas corporales para recibir recomendaciones de talla más precisas en todos nuestros productos.
           </p>
 

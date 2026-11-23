@@ -92,6 +92,7 @@
 
         <form id="form-producto">
             <input type="hidden" name="id" value="">
+            <input type="hidden" name="id_operacion_ajuste" value="<?= bin2hex(random_bytes(16)) ?>">
 
             <div class="kl-detail-body" id="prod-resumen" hidden>
                 <dl class="kl-kv" style="margin:0 0 10px;"><dt>Código del producto</dt><dd id="prod-codigo"></dd></dl>

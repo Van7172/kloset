@@ -57,11 +57,11 @@ export function LegalPage() {
       </button>)}
     </div>
     <div className="mb-[18px] inline-block border-b-[3px] border-red pb-[6px] font-narrow text-xs uppercase tracking-[0.14em]">Borrador · primera entrega</div>
-    <h1 className="mb-[14px] font-display text-[34px] font-normal leading-[1.06] tracking-[-0.025em] md:text-[50px]">{legal.title}</h1>
-    <p className="mb-[28px] max-w-[60ch] text-[15px] leading-[1.7] text-body">{legal.intro}</p>
+    <h1 className="mb-[14px] kl-type-page">{legal.title}</h1>
+    <p className="mb-[28px] max-w-[60ch] kl-type-body text-body">{legal.intro}</p>
     {legal.sections.map((section, index) => <div key={section.title} className="flex gap-4 border-t border-rule py-[20px]">
       <span className="font-narrow text-xs text-red">{String(index + 1).padStart(2, '0')}</span>
-      <div><h2 className="mb-[7px] font-display text-[22px]">{section.title}</h2><p className="m-0 text-[14px] leading-[1.65] text-body">{section.text}</p></div>
+      <div><h2 className="mb-[7px] kl-type-section">{section.title}</h2><p className="m-0 kl-type-secondary text-body">{section.text}</p></div>
     </div>)}
     <div className="border-t-2 border-ink pt-[20px]">
       <Link to="/contacto" className="inline-flex min-h-12 items-center border border-ink px-5 font-narrow text-xs font-semibold uppercase tracking-[0.08em] text-ink hover:bg-ink hover:text-paper">Ir a contacto →</Link>

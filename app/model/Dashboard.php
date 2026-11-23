@@ -4,7 +4,7 @@ namespace Develoweb\App\Model;
 
 class Dashboard
 {
-	public const ESTADOS_PEDIDO = ['pagado', 'en_preparacion', 'enviado', 'en_reparto', 'entregado', 'cancelado'];
+	public const ESTADOS_PEDIDO = ['pagado', 'en_preparacion', 'enviado', 'en_reparto', 'entregado', 'reembolsado', 'cancelado'];
 
 	/**
 	 * Umbral de stock crítico, configurable desde sistema_configuraciones.
@@ -39,7 +39,7 @@ class Dashboard
 			"SELECT COUNT(*) FROM pedidos WHERE estado_pedido IN ('pagado', 'en_preparacion', 'enviado', 'en_reparto')"
 		)->fetchColumn();
 		$cerrados = (int) $con->query(
-			"SELECT COUNT(*) FROM pedidos WHERE estado_pedido IN ('entregado', 'cancelado')"
+			"SELECT COUNT(*) FROM pedidos WHERE estado_pedido IN ('entregado', 'reembolsado', 'cancelado')"
 		)->fetchColumn();
 
 		$sth = $con->prepare('SELECT COUNT(*) FROM productos_variantes WHERE stock_variante < :u');
@@ -72,7 +72,7 @@ class Dashboard
 			[
 				'label' => 'Pedidos cerrados',
 				'value' => (string) $cerrados,
-				'delta' => 'Entregado o cancelado',
+				'delta' => 'Entregado, reembolsado o cancelado',
 				'url' => 'pedidos',
 				'clase' => 'kl-fg-ok',
 			],
@@ -113,6 +113,23 @@ class Dashboard
 				'color' => self::colorEstado($estado),
 			];
 		}
+		$parciales = (int) $con->query(
+			"SELECT COUNT(*)
+			 FROM pedidos p
+			 JOIN solicitudes_postventa s ON s.id_pedido=p.id_pedido
+			 JOIN reembolsos_postventa r ON r.id_solicitud_postventa=s.id_solicitud_postventa
+			 WHERE p.estado_pedido='entregado'
+			   AND s.estado_solicitud='completada'
+			   AND r.tipo_reembolso='parcial'
+			   AND r.estado_reembolso='completado'
+			   AND r.referencia_reembolso IS NOT NULL"
+		)->fetchColumn();
+		$stats[] = [
+			'label' => 'entregado con reembolso parcial',
+			'n' => $parciales,
+			'pct' => round(($parciales / $total) * 100) . '%',
+			'color' => self::colorEstado('entregado'),
+		];
 
 		return $stats;
 	}
@@ -121,6 +138,9 @@ class Dashboard
 	{
 		if ($estado === 'entregado') {
 			return 'var(--ok)';
+		}
+		if ($estado === 'reembolsado') {
+			return 'var(--warn)';
 		}
 		if ($estado === 'cancelado') {
 			return 'var(--red)';
@@ -153,7 +173,7 @@ class Dashboard
 			"SELECT h.id_pedido,h.estado_historial_estado_pedido AS estado,h.comentario_historial_estado_pedido AS comentario,
 			 h.fecha_creacion,u.nombre_usuario_sistema,NULL AS variante
 			 FROM historial_estados_pedidos h LEFT JOIN sistema_usuarios u ON u.id_usuario_sistema=h.id_usuario_sistema
-			 WHERE h.estado_historial_estado_pedido IN ('pagado','en_preparacion','enviado','en_reparto','entregado','cancelado')
+			 WHERE h.estado_historial_estado_pedido IN ('pagado','en_preparacion','enviado','en_reparto','entregado','reembolsado','cancelado')
 			 ORDER BY h.fecha_creacion DESC LIMIT " . (int)$limite
 		)->fetchAll();
 		$stock = $con->query(

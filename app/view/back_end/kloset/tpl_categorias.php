@@ -87,6 +87,13 @@
                 <label class="kl-label" for="cat-descripcion">descripcion_categoria</label>
                 <textarea class="kl-field kl-textarea" id="cat-descripcion" name="descripcion" rows="3"></textarea>
 
+                <label class="kl-label" for="cat-imagen">imagen representativa <span class="kl-hint">— JPEG, PNG o WebP · máximo 10 MB</span></label>
+                <input class="kl-field" type="file" id="cat-imagen" name="imagen_categoria" accept="image/jpeg,image/png,image/webp">
+                <div id="cat-imagen-preview-wrap" hidden style="margin-top:10px;">
+                    <img id="cat-imagen-preview" src="" alt="Vista previa de la imagen de categoría"
+                         style="display:block;width:100%;max-width:220px;aspect-ratio:4/3;object-fit:cover;background:var(--panel);">
+                </div>
+
                 <label class="kl-label" for="cat-estado">estado_categoria</label>
                 <select class="kl-field" id="cat-estado" name="estado">
                     <option value="activo">activo</option>

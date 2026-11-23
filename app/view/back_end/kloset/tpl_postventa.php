@@ -30,7 +30,7 @@
                         <div class="kl-cell"><b><?= htmlspecialchars($s['codigo_pedido'] ?? '—') ?></b></div>
                         <div class="kl-cell"><?= htmlspecialchars($s['cliente'] ?? '—') ?></div>
                         <div class="kl-cell kl-cell--tag"><b><?= htmlspecialchars(strtoupper($s['tipo_solicitud'])) ?></b></div>
-                        <div class="kl-cell kl-cell--tag"><b><?= htmlspecialchars(str_replace('_', ' ', $s['estado_solicitud'])) ?></b></div>
+                        <div class="kl-cell kl-cell--tag"><b><?= htmlspecialchars($s['estado_descriptivo'] ?? str_replace('_', ' ', $s['estado_solicitud'])) ?></b></div>
                         <div class="kl-cell kl-cell--right"><span class="kl-fg-soft"><?= htmlspecialchars($s['fecha_creacion']) ?></span></div>
                     </div>
                 <?php endforeach; endif; ?>
@@ -41,14 +41,14 @@
     <aside class="kl-detail" id="detalle-postventa" hidden>
         <div class="kl-detail-head"><div><div class="kl-kicker" id="post-kicker">postventa</div><div class="kl-detail-title" id="post-titulo">—</div></div><button class="kl-detail-close" type="button" data-cerrar-detalle aria-label="Cerrar">&times;</button></div>
         <div class="kl-detail-body" id="post-resumen"></div>
-        <div class="kl-detail-section"><div class="kl-kicker" style="margin-bottom:8px;">Productos afectados</div><div id="post-items"></div></div>
+        <div class="kl-detail-section"><div class="kl-kicker" style="margin-bottom:8px;">Productos afectados</div><div id="post-items"></div><div id="post-reembolso-distribucion"></div></div>
         <div class="kl-detail-section"><div class="kl-kicker" style="margin-bottom:8px;">Evidencias</div><div id="post-evidencias"></div></div>
         <div class="kl-detail-section" id="post-acciones">
             <div class="kl-kicker" style="margin-bottom:8px;">Resolución administrativa</div>
             <select class="kl-field" id="post-estado"></select>
             <div id="post-reemplazos" style="margin-top:12px;"></div>
             <textarea class="kl-field" id="post-comentario" rows="3" maxlength="1000" placeholder="Comentario o motivo de rechazo"></textarea>
-            <input class="kl-field" id="post-codigo-confirmacion" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="Código de recepción del cambio" hidden>
+            <div id="post-codigos-reemplazo" style="margin-top:12px;" hidden></div>
             <button class="kl-btn" type="button" id="post-guardar" style="width:100%;margin-top:12px;">Guardar resolución</button>
             <button class="kl-btn kl-btn--ghost" type="button" id="post-cambiar-solucion" style="width:100%;margin-top:8px;" hidden>Cambiar a reembolso</button>
             <div class="kl-form-error" id="form-post-error" hidden style="margin-top:12px;"></div>

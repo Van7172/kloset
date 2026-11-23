@@ -12,7 +12,7 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const label = (e) => e.replace(/_/g, ' ');
   const money = (n) => 'S/ ' + Number(n).toFixed(2);
-  const estadoClase = (e) => (e === 'entregado' ? 'kl-fg-ok' : e === 'cancelado' ? 'kl-fg-red' : '');
+  const estadoClase = (e) => (e === 'entregado' ? 'kl-fg-ok' : e === 'reembolsado' ? 'kl-fg-warn' : e === 'cancelado' ? 'kl-fg-red' : '');
 
   const titulo = document.getElementById('ped-titulo');
   const kicker = document.getElementById('ped-kicker');
@@ -20,6 +20,8 @@
   const itemsBox = document.getElementById('ped-items');
   const estadosBox = document.getElementById('ped-estados');
   const historialBox = document.getElementById('ped-historial');
+  const postventaPanel = document.getElementById('ped-postventa');
+  const postventaInfo = document.getElementById('ped-postventa-info');
   const comentario = document.getElementById('ped-comentario');
   const btnGuardar = document.getElementById('ped-guardar');
   const formularioEstado = document.getElementById('ped-formulario-estado');
@@ -27,49 +29,20 @@
   const etiquetaCodigo = document.getElementById('ped-codigo-etiqueta');
   const entradaCodigo = document.getElementById('ped-codigo');
   const logistica = document.getElementById('ped-logistica');
-  const btnIncidencia = document.getElementById('ped-registrar-incidencia');
-  const incidenciaRegistrada = document.getElementById('ped-incidencia-registrada');
-  const formularioIncidencia = document.getElementById('ped-formulario-incidencia');
-  const resumenIncidencia = document.getElementById('ped-incidencia-resumen');
-  const tipoIncidencia = document.getElementById('ped-incidencia-tipo');
-  const bloqueCodigoIncidencia = document.getElementById('ped-incidencia-codigo-bloque');
-  const codigoIncidencia = document.getElementById('ped-incidencia-codigo');
-  const motivoIncidencia = document.getElementById('ped-incidencia-motivo');
-  const descripcionIncidencia = document.getElementById('ped-incidencia-descripcion');
-  const evidenciasIncidencia = document.getElementById('ped-incidencia-evidencias');
-  const btnGuardarIncidencia = document.getElementById('ped-incidencia-guardar');
-  const btnCancelarIncidencia = document.getElementById('ped-incidencia-cancelar');
-  const errorIncidencia = document.getElementById('form-ped-incidencia-error');
 
   let idActual = null;
   let codigoActual = '';
   let estadoElegido = null;
   let estadoRegistrado = null;
-  let tieneIncidencia = false;
-  let puedeRegistrarIncidencia = false;
-  let resItems = [];
+  let incidenciaActiva = false;
+  let incidenciaCompletada = false;
+  let incidenciaActual = null;
 
   function kv(clave, valor, clase = '') {
     return (
       '<dl class="kl-order-kv"><dt>' + clave + '</dt>' +
       '<dd class="' + clase + '">' + valor + '</dd></dl>'
     );
-  }
-
-  function abrirFormularioIncidencia() {
-    const seleccionados = [...document.querySelectorAll('input[name="ped-incidencia-item"]:checked')].map((input) => input.value);
-    resumenIncidencia.innerHTML = '<b>Pedido:</b> ' + esc(codigoActual) + '<br><b>Cliente:</b> ' + esc(document.getElementById('ped-titulo').textContent) +
-      '<div style="margin-top:10px;"><b>Productos afectados *</b></div>' +
-      resItems.map((it) => '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;"><input type="checkbox" name="ped-incidencia-item" value="' + it.id_pedido_item + '"' + (seleccionados.includes(String(it.id_pedido_item)) ? ' checked' : '') + '><span><b>' + esc(it.nombre_producto) + '</b><br><small>' + esc(it.nombre_color) + ' · talla ' + esc(it.talla_variante) + ' · corte ' + esc(it.corte_variante) + ' · variante comprada: ' + esc(it.sku_variante) + '</small></span></label>').join('');
-    formularioIncidencia.hidden = false;
-    formularioIncidencia.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  }
-
-  function actualizarCodigoIncidencia() {
-    const requiereCodigo = tipoIncidencia.value === 'reembolso';
-    bloqueCodigoIncidencia.hidden = !requiereCodigo;
-    codigoIncidencia.required = requiereCodigo;
-    if (!requiereCodigo) codigoIncidencia.value = '';
   }
 
   function grupo(tituloGrupo, contenido, clase = '') {
@@ -79,7 +52,15 @@
   function pintarEstados(seleccionado = null) {
     const seleccionAnterior = estadoElegido;
     estadoElegido = seleccionado;
-    const opciones = SIGUIENTES[estadoRegistrado] || [];
+    const entregaParcialPermitida = estadoRegistrado === 'en_reparto'
+      && incidenciaCompletada
+      && incidenciaActual?.tipo_solicitud === 'reembolso'
+      && incidenciaActual.reembolso_confirmado === true
+      && incidenciaActual.tipo_reembolso === 'parcial';
+    const opciones = (SIGUIENTES[estadoRegistrado] || []).filter((estado) =>
+      (!incidenciaActiva && !incidenciaCompletada)
+      || (estado === 'entregado' && entregaParcialPermitida)
+    );
     estadosBox.innerHTML = opciones.map((e) => {
       const cur = e === seleccionado;
       return (
@@ -89,8 +70,6 @@
     }).join('');
     const requiereCodigo = seleccionado === 'entregado' || seleccionado === 'cancelado';
     formularioEstado.hidden = opciones.length === 0;
-    btnIncidencia.hidden = estadoRegistrado !== 'en_reparto' || tieneIncidencia || !puedeRegistrarIncidencia;
-    incidenciaRegistrada.hidden = !tieneIncidencia;
     logistica.hidden = seleccionado !== 'enviado';
     bloqueCodigo.hidden = !requiereCodigo;
     entradaCodigo.required = requiereCodigo;
@@ -109,8 +88,15 @@
     }
     idActual = id;
     const p = res.pedido;
-    tieneIncidencia = Boolean(res.incidencia);
-    puedeRegistrarIncidencia = res.puede_registrar_incidencia === true;
+    incidenciaActual = res.incidencia
+      ? {
+        ...res.incidencia,
+        reembolso_confirmado: Number(p.reembolso_confirmado) === 1,
+        tipo_reembolso: p.tipo_reembolso,
+      }
+      : null;
+    incidenciaActiva = Boolean(incidenciaActual && ['pendiente_revision','en_revision','aprobada','cambio_en_preparacion','cambio_enviado','cambio_en_reparto','reembolso_en_proceso','reembolso_realizado'].includes(incidenciaActual.estado_solicitud));
+    incidenciaCompletada = Boolean(incidenciaActual && incidenciaActual.estado_solicitud === 'completada');
     codigoActual = p.codigo_pedido || `pedido #${p.id_pedido}`;
 
     kicker.textContent = 'pedidos · id interno ' + p.id_pedido;
@@ -140,7 +126,47 @@
         kv('Total', '<strong class="kl-order-total">' + money(p.total_pedido) + '</strong>')),
     ].join('');
 
-    resItems = res.items || [];
+    postventaPanel.hidden = !incidenciaActual;
+    if (incidenciaActual) {
+      const estadoPostventa = incidenciaActual.estado_solicitud || 'Estado no disponible';
+      const resultado = incidenciaActual.resultado_postventa || 'INCIDENCIA EN PROCESO';
+      const resultadoFinal = ['REEMPLAZO ENTREGADO', 'REEMBOLSO PROCESADO', 'INCIDENCIA RECHAZADA'].includes(resultado);
+      const mensaje = resultado === 'REEMPLAZO ENTREGADO'
+        ? 'El producto de reemplazo fue entregado correctamente. El pedido conserva su estado e historial original.'
+        : resultado === 'REEMBOLSO PROCESADO'
+          ? 'El reembolso quedó registrado en el sistema de Kloset. Los pagos son simulados; la devolución efectiva depende del banco o la entidad emisora.'
+          : resultado === 'INCIDENCIA RECHAZADA'
+            ? 'Esta solicitud de incidencia fue rechazada. Consulta el detalle para revisar la resolución administrativa.'
+            : 'Este pedido tiene una incidencia en proceso. Las acciones de entrega y cancelación del pedido original están bloqueadas mientras se gestiona la solución.';
+      const resultadoClase = ['REEMPLAZO ENTREGADO', 'REEMBOLSO PROCESADO'].includes(resultado)
+        ? 'is-success'
+        : resultado === 'INCIDENCIA RECHAZADA' ? 'is-rejected' : '';
+      const historialPostventa = (incidenciaActual.historial || []).map((h) =>
+        '<div style="padding:8px 0;border-bottom:1px solid var(--rule);">' +
+        '<div style="display:flex;justify-content:space-between;gap:10px;">' +
+        '<span class="kl-mono">' + (h.estado_anterior ? esc(label(h.estado_anterior)) + ' → ' : '') + esc(label(h.estado_nuevo || '')) + '</span>' +
+        '<span class="kl-fg-soft" style="font-size:10.5px;white-space:nowrap;">' + esc(h.fecha_creacion || '') + '</span>' +
+        '</div><div style="margin-top:4px;font-size:12px;color:var(--body);">' + esc(h.comentario || '—') + (h.autor ? ' · ' + esc(h.autor) : '') + '</div></div>'
+      ).join('') || '<p class="kl-fg-soft" style="font-size:12px;">Sin movimientos de postventa.</p>';
+      const accion = incidenciaActual.estado_solicitud === 'rechazada' || resultadoFinal
+        ? 'Consultar resolución'
+        : incidenciaActual.estado_solicitud === 'cambio_en_reparto' || incidenciaActual.estado_solicitud === 'reembolso_en_proceso'
+          ? 'Ver seguimiento'
+          : 'Ver incidencia';
+      const postventaUrl = panel.dataset.postventaUrl + '?solicitud=' + encodeURIComponent(incidenciaActual.id_solicitud_postventa);
+      postventaInfo.innerHTML =
+        '<div class="kl-order-alert ' + resultadoClase + '">' + esc(mensaje) + '</div>' +
+        grupo('Solicitud #' + esc(incidenciaActual.id_solicitud_postventa),
+          kv('Tipo de solución', esc(incidenciaActual.tipo_solicitud === 'cambio' ? 'CAMBIO' : 'REEMBOLSO')) +
+          kv('Estado actual', '<span class="kl-order-status">' + esc(label(estadoPostventa)) + '</span>') +
+          kv('Resultado postventa', '<strong>' + esc(resultado) + '</strong>') +
+          '<div class="kl-order-history"><h4>Historial de postventa</h4>' + historialPostventa + '</div>' +
+          '<a class="kl-btn kl-btn--ghost kl-order-postventa-link" href="' + esc(postventaUrl) + '">' + esc(accion) + '</a>');
+    } else {
+      postventaInfo.innerHTML = '';
+    }
+
+    const resItems = res.items || [];
     itemsBox.innerHTML = resItems
       .map((it) => {
         const cantidad = Number(it.cantidad_pedido_item);
@@ -160,14 +186,6 @@
 
     estadoRegistrado = p.estado_pedido;
     pintarEstados();
-    formularioIncidencia.hidden = true;
-    errorIncidencia.hidden = true;
-    motivoIncidencia.value = '';
-    descripcionIncidencia.value = '';
-    evidenciasIncidencia.value = '';
-    codigoIncidencia.value = '';
-    tipoIncidencia.value = 'reembolso';
-    actualizarCodigoIncidencia();
     document.getElementById('ped-transportista').value = p.transportista_pedido || '';
     entradaCodigo.value = '';
     comentario.value = '';
@@ -179,7 +197,7 @@
         '<div style="display:flex; justify-content:space-between; gap:10px;">' +
         '<span class="kl-mono ' + estadoClase(h.estado_historial_estado_pedido) + '" style="font-size:11.5px;">' + (h.estado_anterior_historial ? label(h.estado_anterior_historial) + ' → ' : '') + label(h.estado_historial_estado_pedido) + '</span>' +
         '<span class="kl-fg-soft" style="font-family:\'Archivo Narrow\',sans-serif; font-size:10.5px; white-space:nowrap;">' + h.fecha_creacion + '</span>' +
-        '</div><div style="font-size:12.5px; color:var(--body); margin-top:4px; line-height:1.45;">' + esc(h.comentario_historial_estado_pedido || '—') +
+        '</div><div style="font-size:12.5px; color:var(--body); margin-top:4px; line-height:1.45;">' + (h.origen_historial_estado_pedido === 'POSTVENTA' ? '<b>Origen: POSTVENTA</b>' + (h.id_solicitud_postventa ? ' · Solicitud #' + esc(h.id_solicitud_postventa) : '') + '<br>' : '') + esc(h.comentario_historial_estado_pedido || '—') +
         (h.autor ? ' · ' + esc(h.autor) : '') + '</div></div>'
       ))
       .join('') || '<p class="kl-fg-soft" style="font-size:13px;">Sin movimientos.</p>';
@@ -200,51 +218,6 @@
     const btn = ev.target.closest('button[data-estado]');
     if (!btn) return;
     pintarEstados(btn.dataset.estado);
-  });
-
-  btnIncidencia.addEventListener('click', () => abrirFormularioIncidencia());
-  tipoIncidencia.addEventListener('change', actualizarCodigoIncidencia);
-  btnCancelarIncidencia.addEventListener('click', () => {
-    formularioIncidencia.hidden = true;
-    errorIncidencia.hidden = true;
-  });
-
-  btnGuardarIncidencia.addEventListener('click', async () => {
-    const afectados = [...document.querySelectorAll('input[name="ped-incidencia-item"]:checked')].map((input) => Number(input.value));
-    if (!afectados.length) return Kloset.reportarError('form-ped-incidencia-error', 'Selecciona al menos un producto afectado');
-    if (!motivoIncidencia.value.trim() || descripcionIncidencia.value.trim().length < 10) {
-      return Kloset.reportarError('form-ped-incidencia-error', 'Indica el motivo y describe el inconveniente con al menos 10 caracteres');
-    }
-    if (tipoIncidencia.value === 'reembolso' && !/^\d{8}$/.test(codigoIncidencia.value.trim())) {
-      return Kloset.reportarError('form-ped-incidencia-error', 'Ingresa el código de cancelación de 8 dígitos proporcionado por el cliente');
-    }
-    if (!evidenciasIncidencia.files.length) {
-      return Kloset.reportarError('form-ped-incidencia-error', 'Adjunta al menos una fotografía como evidencia');
-    }
-    if (!await Kloset.confirmar({
-      titulo: 'Registrar incidencia',
-      mensaje: `La incidencia del pedido ${codigoActual} aparecerá en Devoluciones e incidencias para su revisión.`,
-      aceptar: 'Registrar incidencia',
-    })) return;
-    btnGuardarIncidencia.disabled = true;
-    errorIncidencia.hidden = true;
-    const datos = new FormData();
-    datos.set('id_pedido', String(idActual));
-    datos.set('tipo', tipoIncidencia.value);
-    datos.set('items', JSON.stringify(afectados));
-    datos.set('motivo', motivoIncidencia.value.trim());
-    datos.set('descripcion', descripcionIncidencia.value.trim());
-    if (tipoIncidencia.value === 'reembolso') datos.set('codigo_cancelacion', codigoIncidencia.value.trim());
-    [...evidenciasIncidencia.files].forEach((file) => datos.append('evidencias[]', file));
-    const res = await Kloset.ajax('Postventa', 'registrarAdmin', datos);
-    if (res.status !== 'success') {
-      btnGuardarIncidencia.disabled = false;
-      return Kloset.reportarError('form-ped-incidencia-error', res.message || 'No se pudo registrar la incidencia');
-    }
-    Kloset.toast(res.message, 'ok');
-    formularioIncidencia.hidden = true;
-    btnGuardarIncidencia.disabled = false;
-    Kloset.recargar();
   });
 
   btnGuardar.addEventListener('click', async () => {

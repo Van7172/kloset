@@ -50,6 +50,7 @@ export type Pedido = {
   direccion: string;
   ciudad: string;
   referencia: string;
+  reembolsoParcialConfirmado: boolean;
 };
 
 /** Intención guardada cuando el usuario debe autenticarse a mitad de un flujo. */
@@ -78,7 +79,7 @@ type Acciones = {
   setCorte: (c: Corte) => void;
   añadirABolsa: (item: ItemBolsa) => Promise<string | null>;
   recargarBolsa: () => Promise<string | null>;
-  quitarDeBolsa: (idCarritoItem: number) => Promise<void>;
+  quitarDeBolsa: (idCarritoItem: number) => Promise<string | null>;
   cambiarCantidad: (idCarritoItem: number, cantidad: number) => Promise<string | null>;
   guardarParaDespues: (idCarritoItem: number) => Promise<string | null>;
   recuperarGuardado: (idVariante: number) => Promise<string | null>;
@@ -189,6 +190,7 @@ function mapPedido(p: ApiPedido): Pedido {
     direccion: p.direccion_envio_cliente ?? '',
     ciudad: p.ciudad_envio_cliente ?? '',
     referencia: p.referencia_envio_cliente ?? '',
+    reembolsoParcialConfirmado: Number(p.reembolso_parcial_confirmado) === 1,
   };
 }
 
@@ -413,9 +415,12 @@ export function KlosetProvider({ children }: { children: ReactNode }) {
   const quitarDeBolsa = useCallback(async (idCarritoItem: number) => {
     try {
       const res = await api.carrito.quitar(idCarritoItem);
-      if (res.status === 'success' && res.items) { carritoRevision.current++; setBolsa(res.items.map(mapCarritoItem)); }
+      if (res.status !== 'success' || !res.items) return res.message || 'No se pudo quitar la prenda de tu bolsa.';
+      carritoRevision.current++;
+      setBolsa(res.items.map(mapCarritoItem));
+      return null;
     } catch {
-      /* la próxima carga de la bolsa reconciliará el estado */
+      return 'No hay conexión con la API.';
     }
   }, []);
 

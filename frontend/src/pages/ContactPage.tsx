@@ -121,7 +121,7 @@ export function ContactPage() {
         <div className="mb-[18px] inline-block border-b-[3px] border-red pb-[6px] font-narrow text-xs uppercase tracking-[0.14em] text-ink">
           Contáctanos
         </div>
-        <h1 className="mb-[14px] font-display text-[34px] font-normal leading-[1.04] tracking-[-0.025em] md:text-[54px]">
+        <h1 className="mb-[14px] kl-type-page">
           Hablamos de <em className="italic">tu talla.</em>
         </h1>
         <p className="m-0 max-w-[54ch] text-[15.5px] leading-[1.65] text-body">
@@ -153,7 +153,7 @@ export function ContactPage() {
           <div className="border-t border-ink">
             {campos.map((f) => (
               <div key={f.k} className="border-b border-rule py-[14px]">
-                <label className="mb-[6px] block font-narrow text-[11.5px] uppercase tracking-[0.12em] text-soft">
+                <label className="mb-[6px] block kl-type-label uppercase tracking-[0.12em] text-soft">
                   {f.label}{f.k !== 'tel' && <span className="text-red"> *</span>}
                 </label>
                 <input
@@ -173,11 +173,11 @@ export function ContactPage() {
                   aria-describedby={errores[f.k] ? `${f.k}-error` : undefined}
                   className={`min-h-10 w-full border-none bg-transparent py-2 text-base text-ink outline-none ${errores[f.k] ? 'text-red' : ''}`}
                 />
-                {errores[f.k] && <p id={`${f.k}-error`} className="mt-1 text-xs text-red">{errores[f.k]}</p>}
+                {errores[f.k] && <p id={`${f.k}-error`} className="mt-1 kl-type-meta text-red">{errores[f.k]}</p>}
               </div>
             ))}
             <div className="border-b border-rule py-[14px]">
-              <label className="mb-[6px] block font-narrow text-[11.5px] uppercase tracking-[0.12em] text-soft">
+              <label className="mb-[6px] block kl-type-label uppercase tracking-[0.12em] text-soft">
                 Mensaje <span className="text-red">*</span>
               </label>
               <textarea
@@ -195,7 +195,7 @@ export function ContactPage() {
                 placeholder="Cuéntanos qué necesitas"
                 className={`w-full resize-y border-none bg-transparent py-2 text-base leading-[1.55] text-ink outline-none ${errores.mensaje ? 'text-red' : ''}`}
               />
-              {errores.mensaje && <p id="mensaje-error" className="mt-1 text-xs text-red">{errores.mensaje}</p>}
+              {errores.mensaje && <p id="mensaje-error" className="mt-1 kl-type-meta text-red">{errores.mensaje}</p>}
             </div>
           </div>
 
@@ -215,7 +215,7 @@ export function ContactPage() {
           >
             {enviando ? 'Enviando…' : 'Enviar mensaje'}
           </button>
-          <p className="mt-[14px] text-[12.5px] leading-[1.55] text-soft">
+          <p className="mt-[14px] kl-type-meta text-soft">
             Usaremos tu correo únicamente para responder a esta consulta.
           </p>
         </div>
@@ -223,9 +223,9 @@ export function ContactPage() {
         <div className="w-full flex-none border-t-[3px] border-red bg-surface p-6 lg:w-[320px]">
           {CANALES.map((c) => (
             <div key={c.k} className="border-b border-rule py-[14px]">
-              <div className="mb-[6px] font-narrow text-[11px] uppercase tracking-[0.14em] text-soft">{c.k}</div>
-              <div className="font-display text-[19px] leading-[1.3]">{c.v}</div>
-              <div className="mt-[5px] text-[12.5px] leading-[1.5] text-body">{c.note}</div>
+              <div className="mb-[6px] kl-type-label uppercase tracking-[0.14em] text-soft">{c.k}</div>
+              <div className="kl-type-product">{c.v}</div>
+              <div className="mt-[5px] kl-type-meta text-body">{c.note}</div>
             </div>
           ))}
         </div>

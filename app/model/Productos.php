@@ -143,6 +143,14 @@ class Productos
 		if (isset($ajusteStock['status'])) {
 			return $ajusteStock;
 		}
+		$idTokenAjuste = null;
+		if ($ajusteStock['aplicar']) {
+			try {
+				$idTokenAjuste = Inventario::validarTokenFormulario((string) ($_POST['id_operacion_ajuste'] ?? ''));
+			} catch (\DomainException $e) {
+				return ['status'=>'error','message'=>$e->getMessage()];
+			}
+		}
 		$con = Conexion::getInstance();
 		$con->beginTransaction();
 		try {
@@ -168,9 +176,12 @@ class Productos
 				':id' => $id,
 			]);
 			if ($ajusteStock['aplicar']) {
-				self::ajustarStockTotal($con, $id, $ajusteStock['stock']);
+				self::ajustarStockTotal($con, $id, $ajusteStock['stock'], (string) $idTokenAjuste);
 			}
 			$con->commit();
+		} catch (\DomainException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			return ['status'=>'error','message'=>$e->getMessage()];
 		} catch (\Throwable $e) {
 			if ($con->inTransaction()) {
 				$con->rollBack();
@@ -185,6 +196,7 @@ class Productos
 			'id' => $id,
 			'codigo_producto' => self::codigo($id),
 			'imagenes' => self::imagenesDe($id),
+			'id_operacion_ajuste' => bin2hex(random_bytes(16)),
 		];
 	}
 
@@ -205,10 +217,19 @@ class Productos
 			$existe = $con->prepare('SELECT 1 FROM productos WHERE id_producto = ? FOR UPDATE');
 			$existe->execute([$id]);
 			if (!$existe->fetchColumn()) { $con->rollBack(); return ['status' => 'error', 'message' => 'Producto no encontrado']; }
+			$variantes = $con->prepare('SELECT id_variante FROM productos_variantes WHERE id_producto=? ORDER BY id_variante FOR UPDATE');
+			$variantes->execute([$id]);
+			$variantes->fetchAll(PDO::FETCH_COLUMN);
 			foreach (['pedidos_items', 'carritos_items', 'prendas_guardadas_clientes'] as $tabla) {
 				$usos = $con->prepare("SELECT COUNT(*) FROM $tabla i INNER JOIN productos_variantes v ON v.id_variante = i.id_variante WHERE v.id_producto = ?");
 				$usos->execute([$id]);
 				if ($usos->fetchColumn()) { $con->rollBack(); return ['status' => 'error', 'message' => 'Este producto tiene pedidos o bolsas asociados. Desactívalo para retirarlo del catálogo.']; }
+			}
+			$historial = $con->prepare('SELECT COUNT(*) FROM inventario_eventos e INNER JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=?');
+			$historial->execute([$id]);
+			if ((int) $historial->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'No se puede eliminar: el producto tiene historial de movimientos de inventario. Desactívalo para retirarlo del catálogo.'];
 			}
 			$usos = $con->prepare('SELECT COUNT(*) FROM favoritos_clientes WHERE id_producto=?');
 			$usos->execute([$id]);
@@ -221,8 +242,18 @@ class Productos
 			$con->prepare('DELETE FROM productos_colores WHERE id_producto=?')->execute([$id]);
 			$con->prepare('DELETE FROM productos WHERE id_producto = ?')->execute([$id]);
 			$con->commit();
+		} catch (\PDOException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			if (str_contains((string) ($e->errorInfo[2] ?? ''), 'fk_inventario_evento_variante')) {
+				return ['status'=>'error','message'=>'No se puede eliminar: el producto tiene historial de movimientos de inventario. Desactívalo para retirarlo del catálogo.'];
+			}
+			error_log('KLOSET eliminar producto: ' . $e->getMessage());
+			return ['status' => 'error', 'message' => 'No se pudo eliminar el producto. Sus imágenes se conservaron.'];
+		} catch (\DomainException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			return ['status'=>'error','message'=>$e->getMessage()];
 		} catch (\Throwable $e) {
-			$con->rollBack();
+			if ($con->inTransaction()) $con->rollBack();
 			error_log('KLOSET eliminar producto: ' . $e->getMessage());
 			return ['status' => 'error', 'message' => 'No se pudo eliminar el producto. Sus imágenes se conservaron.'];
 		}
@@ -237,7 +268,7 @@ class Productos
 	{
 		$con = Conexion::getInstance();
 		$sth = $con->query(
-			"SELECT p.id_producto, p.nombre_producto, p.url_producto, p.descripcion_producto,
+			"SELECT p.id_producto, p.id_categoria, p.nombre_producto, p.url_producto, p.descripcion_producto,
 			        p.precio_producto, c.nombre_categoria, c.url_categoria,
 			        (SELECT i.url_imagen FROM productos_imagenes i
 			          WHERE i.id_producto = p.id_producto ORDER BY i.principal_imagen DESC,i.orden_imagen,i.id_imagen LIMIT 1) AS url_imagen
@@ -249,9 +280,34 @@ class Productos
 		);
 
 		$productos = $sth->fetchAll();
+		$coloresSth = $con->query(
+			"SELECT pc.id_producto,pc.id_color,pc.nombre_color,
+			        SUM(v.stock_variante) AS stock_disponible,
+			        (SELECT i.url_imagen FROM productos_imagenes i
+			          WHERE i.id_color=pc.id_color
+			          ORDER BY i.principal_imagen DESC,i.orden_imagen,i.id_imagen LIMIT 1) AS url_imagen
+			 FROM productos_colores pc
+			 INNER JOIN productos p ON p.id_producto=pc.id_producto
+			 INNER JOIN productos_variantes v ON v.id_color=pc.id_color
+			 WHERE p.estado_producto='activo'
+			 GROUP BY pc.id_producto,pc.id_color,pc.nombre_color
+			 ORDER BY pc.id_producto,pc.nombre_color"
+		);
+		$coloresPorProducto = [];
+		foreach ($coloresSth->fetchAll() as $color) {
+			$idProducto = (int) $color['id_producto'];
+			$coloresPorProducto[$idProducto][] = [
+				'id_producto' => $idProducto,
+				'id_color' => (int) $color['id_color'],
+				'nombre_color' => $color['nombre_color'],
+				'stock_disponible' => (int) $color['stock_disponible'],
+				'url_imagen' => $color['url_imagen'] ? self::urlImagenPublica($color['url_imagen']) : null,
+			];
+		}
 		foreach ($productos as &$producto) {
 			$producto['codigo_producto'] = self::codigo((int) $producto['id_producto']);
 			$producto['url_imagen'] = $producto['url_imagen'] ? self::urlImagenPublica($producto['url_imagen']) : null;
+			$producto['colores'] = $coloresPorProducto[(int) $producto['id_producto']] ?? [];
 		}
 		unset($producto);
 
@@ -430,7 +486,7 @@ class Productos
 	}
 
 	/** Distribuye el total solicitado entre las variantes existentes del producto. */
-	private static function ajustarStockTotal(PDO $con, int $idProducto, int $stockTotal): void
+	private static function ajustarStockTotal(PDO $con, int $idProducto, int $stockTotal, string $tokenOperacion): void
 	{
 		$sth = $con->prepare(
 			'SELECT id_variante FROM productos_variantes
@@ -445,9 +501,20 @@ class Productos
 
 		$base = intdiv($stockTotal, $cantidad);
 		$resto = $stockTotal % $cantidad;
-		$actualizar = $con->prepare('UPDATE productos_variantes SET stock_variante = ? WHERE id_variante = ?');
 		foreach ($variantes as $indice => $variante) {
-			$actualizar->execute([$base + ($indice < $resto ? 1 : 0), $variante['id_variante']]);
+			$idVariante = (int) $variante['id_variante'];
+			$stockPosterior = $base + ($indice < $resto ? 1 : 0);
+			Inventario::ajustar(
+				$con,
+				$idVariante,
+				$stockPosterior,
+				'ajuste_manual',
+				Acl::usuario()->getId(),
+				'Ajuste manual de stock total de producto',
+				null,
+				null,
+				'ajuste_manual_producto:' . $tokenOperacion . ':' . $idVariante
+			);
 		}
 	}
 
@@ -456,7 +523,7 @@ class Productos
 		$idColor = self::asegurarColorOriginal($con, $idProducto);
 		$sth = $con->prepare(
 			'INSERT INTO productos_variantes (id_producto, id_color, talla_variante, corte_variante, sku_variante, stock_variante)
-			 VALUES (:producto, :color, :talla, :corte, :sku, :stock)'
+			 VALUES (:producto, :color, :talla, :corte, :sku, 0)'
 		);
 		$sth->execute([
 			':producto' => $idProducto,
@@ -464,8 +531,24 @@ class Productos
 			':talla' => $inventario['talla'],
 			':corte' => $inventario['corte'],
 			':sku' => $inventario['sku'],
-			':stock' => $inventario['stock'],
 		]);
+		$idVariante = (int) $con->lastInsertId();
+		if ($inventario['stock'] > 0) {
+			$movimiento = Inventario::entrada(
+				$con,
+				$idVariante,
+				$inventario['stock'],
+				'entrada_inicial',
+				Acl::usuario()->getId(),
+				'Ingreso inicial al crear producto',
+				null,
+				null,
+				'inventario_inicial:variante:' . $idVariante
+			);
+			if ($movimiento !== Inventario::APLICADO) {
+				throw new \DomainException('No se pudo registrar el ingreso inicial de la variante');
+			}
+		}
 	}
 
 	private static function asegurarColorOriginal(PDO $con, int $idProducto): int

@@ -23,10 +23,10 @@ export function ResultPage() {
           {talla}
         </div>
         <div className="min-w-[230px] flex-1">
-          <div className="mb-[10px] font-display text-[26px] font-normal leading-tight tracking-[-0.02em]">
+          <div className="mb-[10px] kl-type-section">
             Tu talla para el corte {corte}
           </div>
-          <p className="m-0 text-[15px] leading-[1.65] text-body">{porQueEstaTalla(medidas, corte, talla)}</p>
+          <p className="m-0 kl-type-body text-body">{porQueEstaTalla(medidas, corte, talla)}</p>
           <div className="mt-4 border-b-2 border-red pb-[6px] font-narrow text-xs uppercase leading-[1.5] tracking-[0.1em] text-ink">
             Confianza {confianza(medidas, talla, corte)}% · basado en tus cuatro medidas
           </div>
@@ -34,14 +34,14 @@ export function ResultPage() {
       </div>
 
       <div className="mt-7">
-        <div className="border-b border-ink pb-3 font-narrow text-xs uppercase tracking-[0.12em] text-soft">
+        <div className="border-b border-ink pb-3 kl-type-label uppercase tracking-[0.12em] text-soft">
           Holgura por zona · corte {corte}
         </div>
         {zonas.map((z) => (
           <div key={z.zone} className="border-b border-rule py-4">
             <div className="mb-2 flex justify-between text-sm">
-              <span className="font-display text-[17px]">{z.zone}</span>
-              <span className="font-narrow text-[13px] tracking-[0.04em] text-soft">{z.note}</span>
+              <span className="kl-type-product">{z.zone}</span>
+              <span className="kl-type-meta font-narrow tracking-[0.04em] text-soft">{z.note}</span>
             </div>
             <div className="h-[6px] overflow-hidden bg-surface-2">
               <div

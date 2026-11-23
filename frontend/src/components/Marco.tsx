@@ -52,7 +52,7 @@ export function Marco({
         <div className="kl-stripes absolute inset-0" />
       )}
       {etiqueta && !src && (
-        <div className="absolute left-3 top-[11px] font-narrow text-[10.5px] uppercase tracking-[0.1em] text-soft">
+        <div className="absolute left-3 top-[11px] font-narrow text-xs uppercase tracking-[0.1em] text-soft">
           {etiqueta}
         </div>
       )}

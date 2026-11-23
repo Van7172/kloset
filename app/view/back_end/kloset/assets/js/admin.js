@@ -7,7 +7,9 @@ window.Kloset = (function () {
   let previousFocus = null;
   let pendingRequests = 0;
   let loadingTimer = null;
-  let lastNotice = '';
+  let lastNotice = null;
+  const recentToasts = new Map();
+  const toastCleanup = new Map();
 
   function closeFeedback(result = false) {
     if (!feedback || feedback.hidden) return;
@@ -130,23 +132,94 @@ window.Kloset = (function () {
 
   /* --------------------------------------------------------------- Avisos */
 
-  function toast(mensaje, tipo) {
-    if (tipo === 'error') return informar('Revisa la acción', mensaje || 'No se pudo completar la acción', 'error');
-    lastNotice = mensaje;
+  function toast(mensaje, tipo = 'success') {
+    const texto = String(mensaje || '').trim();
+    if (!texto) return;
+    const tipoNormalizado = tipo === 'ok' ? 'success' : ['success', 'error', 'warning', 'info'].includes(tipo) ? tipo : 'success';
+    const clave = tipoNormalizado + ':' + texto;
+    const ahora = Date.now();
+    if ([...recentToasts].some(([reciente, fecha]) => reciente === clave && ahora - fecha < 1800)) return;
+    for (const [reciente, fecha] of recentToasts) {
+      if (ahora - fecha >= 1800) recentToasts.delete(reciente);
+    }
+    recentToasts.set(clave, ahora);
+    lastNotice = { mensaje: texto, tipo: tipoNormalizado };
     let stack = document.getElementById('kl-toasts');
     if (!stack) {
       stack = document.createElement('div');
       stack.id = 'kl-toasts';
       stack.className = 'kl-toasts';
-      stack.setAttribute('role', 'status');
-      stack.setAttribute('aria-live', 'polite');
+      stack.setAttribute('role', 'region');
+      stack.setAttribute('aria-label', 'Notificaciones');
       document.body.appendChild(stack);
     }
+    if ([...stack.children].some((aviso) => aviso.dataset.toastKey === clave)) return;
+
     const el = document.createElement('div');
-    el.className = 'kl-toast' + (tipo === 'error' ? ' kl-toast--error' : '');
-    el.textContent = mensaje;
+    el.className = 'kl-toast kl-toast--' + tipoNormalizado;
+    el.dataset.toastKey = clave;
+    el.setAttribute('role', tipoNormalizado === 'error' ? 'alert' : 'status');
+    el.setAttribute('aria-live', tipoNormalizado === 'error' ? 'assertive' : 'polite');
+
+    const icono = document.createElement('span');
+    icono.className = 'kl-toast-icon';
+    icono.setAttribute('aria-hidden', 'true');
+    icono.textContent = tipoNormalizado === 'success' ? '✓' : tipoNormalizado === 'info' ? 'i' : '!';
+
+    const contenido = document.createElement('div');
+    contenido.className = 'kl-toast-copy';
+    const titulo = document.createElement('strong');
+    titulo.textContent = tipoNormalizado === 'success' ? 'Completado' : tipoNormalizado === 'error' ? 'No se completó' : tipoNormalizado === 'warning' ? 'Atención' : 'Información';
+    const detalle = document.createElement('span');
+    detalle.textContent = texto;
+    contenido.append(titulo, detalle);
+
+    const cerrar = document.createElement('button');
+    cerrar.type = 'button';
+    cerrar.className = 'kl-toast-close';
+    cerrar.setAttribute('aria-label', 'Cerrar notificación');
+    cerrar.textContent = '×';
+    el.append(icono, contenido, cerrar);
     stack.appendChild(el);
-    setTimeout(() => el.remove(), 3000);
+
+    let timer = null;
+    let salida = null;
+    let cerrando = false;
+    const limpiar = () => {
+      clearTimeout(timer);
+      clearTimeout(salida);
+      toastCleanup.delete(el);
+      el.remove();
+    };
+    const descartar = () => {
+      if (cerrando) return;
+      cerrando = true;
+      clearTimeout(timer);
+      el.classList.add('kl-toast--leaving');
+      salida = setTimeout(limpiar, 180);
+    };
+    const programarCierre = () => {
+      if (cerrando) return;
+      clearTimeout(timer);
+      timer = setTimeout(descartar, tipoNormalizado === 'error' ? 6500 : 4500);
+    };
+    toastCleanup.set(el, limpiar);
+    cerrar.addEventListener('click', descartar);
+    el.addEventListener('mouseenter', () => clearTimeout(timer));
+    el.addEventListener('mouseleave', programarCierre);
+    el.addEventListener('focusin', () => clearTimeout(timer));
+    el.addEventListener('focusout', (evento) => {
+      if (!el.contains(evento.relatedTarget)) programarCierre();
+    });
+    programarCierre();
+
+    while (stack.children.length > 4) {
+      const primero = stack.firstElementChild;
+      if (!primero) break;
+      const retirar = toastCleanup.get(primero);
+      if (retirar) retirar();
+      else primero.remove();
+    }
   }
 
   function showError(id, mensaje) {
@@ -163,7 +236,8 @@ window.Kloset = (function () {
 
   try {
     const flash = sessionStorage.getItem('kloset-panel-aviso');
-    if (flash) { sessionStorage.removeItem('kloset-panel-aviso'); toast(flash); }
+    const tipoFlash = sessionStorage.getItem('kloset-panel-aviso-tipo');
+    if (flash) { sessionStorage.removeItem('kloset-panel-aviso'); sessionStorage.removeItem('kloset-panel-aviso-tipo'); toast(flash, tipoFlash || 'info'); }
   } catch (e) { /* El panel funciona aunque el almacenamiento esté deshabilitado. */ }
   document.querySelector('.kl-login form')?.addEventListener('submit', () => {
     openFeedback({ mode: 'loading', title: 'Iniciando sesión…', message: 'Verificando el acceso al panel.' });
@@ -298,7 +372,12 @@ window.Kloset = (function () {
   }
 
   function recargar() {
-    try { if (lastNotice) sessionStorage.setItem('kloset-panel-aviso', lastNotice); } catch (e) { /* Sin almacenamiento, recargamos igual. */ }
+    try {
+      if (lastNotice) {
+        sessionStorage.setItem('kloset-panel-aviso', lastNotice.mensaje);
+        sessionStorage.setItem('kloset-panel-aviso-tipo', lastNotice.tipo);
+      }
+    } catch (e) { /* Sin almacenamiento, recargamos igual. */ }
     window.location.reload();
   }
 

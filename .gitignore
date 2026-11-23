@@ -7,3 +7,8 @@ frontend/.env
 *.log
 .DS_Store
 nuevo_proyecto - copia/
+
+# Evidencias privadas de postventa: no subir a Git
+/app/private/
+/app/public_root/uploads/postventa/*
+!/app/public_root/uploads/postventa/.htaccess

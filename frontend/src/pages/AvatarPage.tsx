@@ -282,7 +282,7 @@ export function AvatarPage() {
 
         {catalogo.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="selector-prenda-avatar" className="font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">
+            <label htmlFor="selector-prenda-avatar" className="font-narrow text-xs font-semibold uppercase tracking-[0.12em] text-soft">
               Prenda en probador:
             </label>
             <select
@@ -311,10 +311,10 @@ export function AvatarPage() {
             <p className="mb-1.5 font-narrow text-xs font-semibold uppercase tracking-[0.14em] text-red">
               Probador 3D · {producto?.nombre_categoria ?? 'Colección técnica'}
             </p>
-            <h1 className="font-display text-3xl font-normal leading-[1.08] tracking-[-0.02em] sm:text-4xl">
+            <h1 className="kl-type-page">
               {producto ? producto.nombre_producto : 'Probador de talla'}
             </h1>
-            <p className="mt-1.5 max-w-[60ch] text-sm text-body">
+            <p className="mt-1.5 max-w-[60ch] kl-type-secondary text-body">
               El maniquí tiene tus medidas. Cambia de talla y mira dónde aprieta o sobra, en centímetros.
             </p>
           </div>
@@ -323,7 +323,7 @@ export function AvatarPage() {
         {producto && (
           <div className="text-left sm:text-right">
             <div className="font-display text-2xl text-ink">{money(Number(producto.precio_producto))}</div>
-            <div className="font-narrow text-[11px] uppercase tracking-[0.08em] text-soft">
+            <div className="font-narrow text-xs uppercase tracking-[0.08em] text-soft">
               Confianza en la talla {tallaElegida}:{' '}
               <strong className="text-ink">{confianza(medidasPrueba, tallaElegida, corte, tipo)}%</strong>
             </div>
@@ -420,7 +420,7 @@ export function AvatarPage() {
                     <td className="px-2 py-2.5 text-right tabular-nums text-body">{z.prendaCm}</td>
                     <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-ink">{formatoHolgura(z.holguraCm)}</td>
                     <td className="py-2.5 pl-2">
-                      <span className="flex items-center gap-1.5 font-narrow text-[11px] font-semibold uppercase tracking-[0.06em] text-ink">
+                      <span className="flex items-center gap-1.5 font-narrow text-xs font-semibold uppercase tracking-[0.06em] text-ink">
                         <span className="inline-block h-2.5 w-2.5 shrink-0" style={{ background: COLOR_ESTADO[z.estado] }} />
                         {etiquetaZona(z)}
                       </span>
@@ -626,7 +626,7 @@ export function AvatarPage() {
                         <td className="py-2 pr-2 font-narrow">
                           <span className={activa ? 'text-red' : 'text-ink'}>{t}</span>
                           {t === tallaRec && (
-                            <span className="ml-1.5 bg-red px-1.5 py-0.5 text-[9px] uppercase text-[#F2F2F0]">Tu talla</span>
+                            <span className="ml-1.5 bg-red px-1.5 py-0.5 text-xs uppercase text-[#F2F2F0]">Tu talla</span>
                           )}
                         </td>
                         <td className="p-2">{fila.pecho.join(' – ')}</td>

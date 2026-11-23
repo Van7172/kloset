@@ -135,7 +135,7 @@ export function ForgotPasswordPage() {
     <section className="min-w-0 flex-1">
       <Link to="/entrar" className="mb-10 inline-flex min-h-8 items-center gap-3 font-narrow text-xs uppercase text-soft hover:text-ink"><span aria-hidden="true">←</span> Volver al inicio de sesión</Link>
       <p className="mb-3 font-narrow text-xs uppercase tracking-[0.14em] text-soft">Recuperar contraseña</p>
-      <h1 className="mb-4 font-display text-[36px] leading-[1.08]">{paso === 'correo' ? '¿Olvidaste tu contraseña?' : paso === 'verificacion' ? 'Verifica tu correo' : 'Contraseña actualizada'}</h1>
+      <h1 className="mb-4 kl-type-page">{paso === 'correo' ? '¿Olvidaste tu contraseña?' : paso === 'verificacion' ? 'Verifica tu correo' : 'Contraseña actualizada'}</h1>
 
       {paso === 'correo' && <>
         <p className="mb-7 max-w-[45ch] text-[15px] leading-[1.65] text-body">Ingresa tu correo y te enviaremos un código para restablecer tu contraseña.</p>

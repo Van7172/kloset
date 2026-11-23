@@ -34,7 +34,7 @@ export function CoveragePage() {
           <div className="mb-[18px] inline-block border-b-[3px] border-red pb-[6px] font-narrow text-xs uppercase tracking-[0.14em] text-ink">
             Lima y Callao
           </div>
-          <h1 className="mb-[14px] font-display text-[34px] font-normal leading-[1.04] tracking-[-0.025em] md:text-[54px]">
+          <h1 className="mb-[14px] kl-type-page">
             Cobertura <em className="italic">de entrega.</em>
           </h1>
           <p className="m-0 max-w-[58ch] text-[15.5px] leading-[1.65] text-body">
@@ -47,9 +47,9 @@ export function CoveragePage() {
       <div className="mb-10 grid gap-3 md:grid-cols-3">
         {STATS.map((s, index) => (
           <article key={s.label} className={`border border-rule border-t-4 p-5 ${index === 0 ? 'border-t-red bg-red/5' : index === 1 ? 'border-t-ink bg-surface' : 'border-t-soft bg-surface-2'}`}>
-            <div className="font-narrow text-[11px] font-semibold uppercase tracking-[0.14em] text-soft">{s.label}</div>
+            <div className="kl-type-label font-semibold uppercase tracking-[0.14em] text-soft">{s.label}</div>
             <div className="my-2 font-display text-[32px] leading-none tracking-[-0.02em]">{s.value}</div>
-            <div className="text-[13px] leading-[1.5] text-body">{s.note}</div>
+            <div className="kl-type-secondary text-body">{s.note}</div>
           </article>
         ))}
       </div>
@@ -57,8 +57,8 @@ export function CoveragePage() {
       <section aria-labelledby="distritos-title" className="mb-9">
         <div className="mb-5 flex flex-col gap-4 border-b border-ink pb-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="font-narrow text-[11px] font-semibold uppercase tracking-[0.14em] text-red">Consulta la cobertura</p>
-            <h2 id="distritos-title" className="mt-1 font-display text-[28px]">¿Llegamos a tu distrito?</h2>
+            <p className="kl-type-label font-semibold uppercase tracking-[0.14em] text-red">Consulta la cobertura</p>
+            <h2 id="distritos-title" className="mt-1 kl-type-section">¿Llegamos a tu distrito?</h2>
           </div>
           <label className="flex w-full items-center gap-3 border border-rule bg-surface px-3 sm:max-w-[340px]">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5 shrink-0 text-soft" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 4.5 4.5" /></svg>
@@ -69,11 +69,11 @@ export function CoveragePage() {
               aria-label="Buscar distrito"
               className="min-h-12 min-w-0 flex-1 border-none bg-transparent text-sm text-ink outline-none"
             />
-            {q && <button type="button" onClick={() => setQ('')} className="cursor-pointer border-0 bg-transparent px-1 font-narrow text-[10px] font-semibold uppercase text-red">Limpiar</button>}
+            {q && <button type="button" onClick={() => setQ('')} className="cursor-pointer border-0 bg-transparent px-1 font-narrow text-xs font-semibold uppercase text-red">Limpiar</button>}
           </label>
         </div>
 
-        <p className="mb-4 text-xs text-soft" aria-live="polite">
+        <p className="mb-4 kl-type-meta text-soft" aria-live="polite">
           {zonas.reduce((total, zona) => total + zona.distritos.length, 0)} distritos disponibles
         </p>
         {zonas.length ? zonas.map((z) => (

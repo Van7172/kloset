@@ -80,6 +80,7 @@ class Variantes
 		$abreviatura = $color->fetchColumn();
 		$sku = self::skuAutomatico($datos['id_producto'], (string) $abreviatura, $datos['talla'], $datos['corte']);
 		if (self::skuEnUso($sku, 0)) return ['status'=>'error','message'=>'El SKU generado ya está asignado. Revisa las abreviaturas de color del producto.'];
+		$con->beginTransaction();
 		try {
 			$sth = $con->prepare(
 				'INSERT INTO productos_variantes (id_producto, id_color, talla_variante, corte_variante, sku_variante, stock_variante)
@@ -91,17 +92,44 @@ class Variantes
 				':talla' => $datos['talla'],
 				':corte' => $datos['corte'],
 				':sku' => $sku,
-				':stock' => $datos['stock'],
+				':stock' => 0,
 			]);
-			return ['status' => 'success', 'message' => 'Variante creada', 'id' => (int) $con->lastInsertId(), 'sku' => $sku];
+			$id = (int) $con->lastInsertId();
+			if ($datos['stock'] > 0) {
+				$movimiento = Inventario::entrada(
+					$con,
+					$id,
+					$datos['stock'],
+					'entrada_inicial',
+					Acl::usuario()->getId(),
+					'Ingreso inicial al crear variante',
+					null,
+					null,
+					'inventario_inicial:variante:' . $id
+				);
+				if ($movimiento !== Inventario::APLICADO) {
+					throw new \DomainException('No se pudo registrar el ingreso inicial de la variante');
+				}
+			}
+			$con->commit();
+			return ['status' => 'success', 'message' => 'Variante creada', 'id' => $id, 'sku' => $sku];
 		} catch (\PDOException $e) {
+			if ($con->inTransaction()) $con->rollBack();
 			if ($e->getCode() === '23000') {
 				if (self::comboEnUso($datos['id_producto'], $datos['id_color'], $datos['talla'], $datos['corte'], 0)) {
 					return ['status'=>'error','message'=>'La combinación de producto, color, talla y corte ya existe'];
 				}
 				if (self::skuEnUso($sku, 0)) return ['status'=>'error','message'=>'El SKU generado ya está asignado. Revisa las abreviaturas de color del producto.'];
 			}
-			throw $e;
+			error_log('Kloset · crear variante: ' . $e->getMessage());
+			return ['status'=>'error','message'=>'No se pudo crear la variante'];
+		} catch (\DomainException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			return ['status'=>'error','message'=>$e->getMessage()];
+		} catch (\Throwable $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			error_log('Kloset · crear variante: ' . $e->getMessage());
+			return ['status'=>'error','message'=>'No se pudo crear la variante'];
 		}
 	}
 
@@ -124,16 +152,38 @@ class Variantes
 			return ['status' => 'error', 'message' => 'La combinación de color, talla y corte ya existe'];
 		}
 
+		try {
+			$idOperacion = 'ajuste_manual:'
+				. Inventario::validarTokenFormulario((string) ($_POST['id_operacion_ajuste'] ?? ''))
+				. ':' . $id;
+		} catch (\DomainException $e) {
+			return ['status'=>'error','message'=>$e->getMessage()];
+		}
+
 		$con = Conexion::getInstance();
-		$existe = $con->prepare('SELECT * FROM productos_variantes WHERE id_variante = ?');
+		$con->beginTransaction();
+		try {
+		$existe = $con->prepare('SELECT * FROM productos_variantes WHERE id_variante = ? FOR UPDATE');
 		$existe->execute([$id]);
 		$actual = $existe->fetch();
-		if (!$actual) return ['status' => 'error', 'message' => 'Variante no encontrada'];
+		if (!$actual) {
+			$con->rollBack();
+			return ['status' => 'error', 'message' => 'Variante no encontrada'];
+		}
 		if ((int)$actual['id_producto'] !== $datos['id_producto'] || (int)$actual['id_color'] !== $datos['id_color'] || $actual['talla_variante'] !== $datos['talla'] || $actual['corte_variante'] !== $datos['corte']) {
 			foreach (['pedidos_items', 'carritos_items', 'prendas_guardadas_clientes'] as $tabla) {
 				$usos = $con->prepare("SELECT COUNT(*) FROM $tabla WHERE id_variante = ?");
 				$usos->execute([$id]);
-				if ($usos->fetchColumn()) return ['status' => 'error', 'message' => 'No cambies la identidad de una variante usada por clientes. Crea otra variante.'];
+				if ($usos->fetchColumn()) {
+					$con->rollBack();
+					return ['status' => 'error', 'message' => 'No cambies la identidad de una variante usada por clientes. Crea otra variante.'];
+				}
+			}
+			$eventos = $con->prepare('SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=?');
+			$eventos->execute([$id]);
+			if ((int) $eventos->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status' => 'error', 'message' => 'No cambies la identidad de una variante con historial de inventario. Crea otra variante.'];
 			}
 		}
 		$identidadCambio = (int)$actual['id_producto'] !== $datos['id_producto']
@@ -145,11 +195,14 @@ class Variantes
 			$color = $con->prepare('SELECT abreviatura_color FROM productos_colores WHERE id_color=? AND id_producto=?');
 			$color->execute([$datos['id_color'], $datos['id_producto']]);
 			$sku = self::skuAutomatico($datos['id_producto'], (string) $color->fetchColumn(), $datos['talla'], $datos['corte']);
-			if (self::skuEnUso($sku, $id)) return ['status'=>'error','message'=>'El SKU generado ya está asignado. Revisa las abreviaturas de color del producto.'];
+			if (self::skuEnUso($sku, $id)) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'El SKU generado ya está asignado. Revisa las abreviaturas de color del producto.'];
+			}
 		}
 		$sth = $con->prepare(
 			'UPDATE productos_variantes SET id_producto = :producto, id_color = :color, talla_variante = :talla,
-			 corte_variante = :corte, sku_variante = :sku, stock_variante = :stock
+			 corte_variante = :corte, sku_variante = :sku
 			 WHERE id_variante = :id'
 		);
 		try { $sth->execute([
@@ -158,21 +211,43 @@ class Variantes
 			':talla' => $datos['talla'],
 			':corte' => $datos['corte'],
 			':sku' => $sku,
-			':stock' => $datos['stock'],
 			':id' => $id,
 		]); } catch (\PDOException $e) {
+			if ($con->inTransaction()) $con->rollBack();
 			if ($e->getCode() === '23000') {
 				if (self::comboEnUso($datos['id_producto'], $datos['id_color'], $datos['talla'], $datos['corte'], $id)) return ['status'=>'error','message'=>'La combinación de producto, color, talla y corte ya existe'];
 				if (self::skuEnUso($sku, $id)) return ['status'=>'error','message'=>'El SKU generado ya está asignado. Revisa las abreviaturas de color del producto.'];
 			}
 			throw $e;
 		}
-		if ((int)$actual['stock_variante'] > 0 && $datos['stock'] === 0) {
-			$con->prepare("INSERT INTO inventario_eventos (id_variante,tipo_evento,id_usuario_sistema) VALUES (?,'sin_stock',?)")
-				->execute([$id,Acl::usuario()->getId()]);
-		}
+			Inventario::ajustar(
+				$con,
+				$id,
+				$datos['stock'],
+				'ajuste_manual',
+				Acl::usuario()->getId(),
+				'Ajuste manual de variante',
+				null,
+				null,
+				$idOperacion
+			);
+		$con->commit();
 
-		return ['status' => 'success', 'message' => 'Variante actualizada', 'id' => $id, 'sku' => $sku];
+		return [
+			'status' => 'success',
+			'message' => 'Variante actualizada',
+			'id' => $id,
+			'sku' => $sku,
+			'id_operacion_ajuste' => bin2hex(random_bytes(16)),
+		];
+		} catch (\DomainException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			return ['status'=>'error','message'=>$e->getMessage()];
+		} catch (\Throwable $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			error_log('Kloset · actualizar variante: ' . $e->getMessage());
+			return ['status'=>'error','message'=>'No se pudo actualizar la variante'];
+		}
 	}
 
 	public static function deleteVariante(): array
@@ -187,27 +262,60 @@ class Variantes
 		}
 
 		$con = Conexion::getInstance();
-		// id_variante es NOT NULL + RESTRICT en carritos_items y pedidos_items:
-		// si ya se vendió o está en una bolsa, no puede desaparecer del inventario.
-		$sth = $con->prepare('SELECT COUNT(*) FROM pedidos_items WHERE id_variante = :id');
-		$sth->execute([':id' => $id]);
-		if ((int) $sth->fetchColumn() > 0) {
-			return ['status' => 'error', 'message' => 'No se puede eliminar: la variante tiene pedidos_items asociados'];
-		}
-		$sth = $con->prepare('SELECT COUNT(*) FROM carritos_items WHERE id_variante = :id');
-		$sth->execute([':id' => $id]);
-		if ((int) $sth->fetchColumn() > 0) {
-			return ['status' => 'error', 'message' => 'No se puede eliminar: hay bolsas de clientes con esta variante'];
-		}
-		$sth = $con->prepare('SELECT COUNT(*) FROM prendas_guardadas_clientes WHERE id_variante=?');
-		$sth->execute([$id]);
-		if ((int)$sth->fetchColumn()>0) return ['status'=>'error','message'=>'No se puede eliminar: hay prendas guardadas con esta variante'];
+		$con->beginTransaction();
+		try {
+			$lock = $con->prepare('SELECT id_variante FROM productos_variantes WHERE id_variante=? FOR UPDATE');
+			$lock->execute([$id]);
+			if (!$lock->fetchColumn()) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'Variante no encontrada'];
+			}
 
-		$sth = $con->prepare('DELETE FROM productos_variantes WHERE id_variante = :id');
-		$sth->execute([':id' => $id]);
-		if ($sth->rowCount() === 0) return ['status'=>'error', 'message'=>'Variante no encontrada'];
+			$sth = $con->prepare('SELECT COUNT(*) FROM pedidos_items WHERE id_variante=?');
+			$sth->execute([$id]);
+			if ((int) $sth->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status' => 'error', 'message' => 'No se puede eliminar: la variante tiene pedidos asociados'];
+			}
+			$sth = $con->prepare('SELECT COUNT(*) FROM carritos_items WHERE id_variante=?');
+			$sth->execute([$id]);
+			if ((int) $sth->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status' => 'error', 'message' => 'No se puede eliminar: hay bolsas de clientes con esta variante'];
+			}
+			$sth = $con->prepare('SELECT COUNT(*) FROM prendas_guardadas_clientes WHERE id_variante=?');
+			$sth->execute([$id]);
+			if ((int) $sth->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'No se puede eliminar: hay prendas guardadas con esta variante'];
+			}
+			$sth = $con->prepare('SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=?');
+			$sth->execute([$id]);
+			if ((int) $sth->fetchColumn() > 0) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'No se puede eliminar: la variante tiene historial de movimientos de inventario'];
+			}
 
-		return ['status' => 'success', 'message' => 'Variante eliminada'];
+			$sth = $con->prepare('DELETE FROM productos_variantes WHERE id_variante=?');
+			$sth->execute([$id]);
+			if ($sth->rowCount() === 0) {
+				$con->rollBack();
+				return ['status'=>'error','message'=>'Variante no encontrada'];
+			}
+			$con->commit();
+			return ['status' => 'success', 'message' => 'Variante eliminada'];
+		} catch (\PDOException $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			if (str_contains((string) ($e->errorInfo[2] ?? ''), 'fk_inventario_evento_variante')) {
+				return ['status'=>'error','message'=>'No se puede eliminar: la variante tiene historial de movimientos de inventario'];
+			}
+			error_log('Kloset · eliminar variante: ' . $e->getMessage());
+			return ['status'=>'error','message'=>'No se pudo eliminar la variante'];
+		} catch (\Throwable $e) {
+			if ($con->inTransaction()) $con->rollBack();
+			error_log('Kloset · eliminar variante: ' . $e->getMessage());
+			return ['status'=>'error','message'=>'No se pudo eliminar la variante'];
+		}
 	}
 
 	private static function readInput(): array

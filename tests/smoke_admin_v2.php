@@ -61,10 +61,18 @@ $qaSegundoProducto = null;
 try {
     $categoriaId = (int)$db->query('SELECT id_categoria FROM categorias LIMIT 1')->fetchColumn();
     $sufijo = bin2hex(random_bytes(5));
-    $_POST = ['nombre'=>'QA prueba '.$sufijo,'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo'];
+    $_POST = ['nombre'=>'QA prueba '.$sufijo,'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo','sku'=>'QASMOKE1'.$sufijo,'stock'=>'0'];
     $creado = Productos::store();
     if ($creado['status']!=='success') throw new RuntimeException('No se creó producto: '.json_encode($creado));
     $qaProducto = (int)$creado['id'];
+    $sinIngresoInicial = $db->prepare("SELECT COUNT(*) FROM inventario_eventos e JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=? AND e.tipo_evento='entrada_inicial'");
+    $sinIngresoInicial->execute([$qaProducto]);
+    if ((int)$sinIngresoInicial->fetchColumn()!==0) throw new RuntimeException('Stock inicial cero generó un ingreso ficticio');
+    $inicial = $db->prepare('SELECT id_variante FROM productos_variantes WHERE id_producto=?');
+    $inicial->execute([$qaProducto]);
+    foreach ($inicial->fetchAll(PDO::FETCH_COLUMN) as $idVarianteInicial) {
+        $db->prepare('DELETE FROM productos_variantes WHERE id_variante=?')->execute([(int)$idVarianteInicial]);
+    }
     $sth = $db->prepare('SELECT COUNT(*) FROM productos_variantes WHERE id_producto=?');
     $sth->execute([$qaProducto]);
     if ((int)$sth->fetchColumn()!==0) throw new RuntimeException('El producto creó variante implícita');
@@ -74,10 +82,15 @@ try {
     $_POST['nombre'] = 'icey blue';
     if (Colores::guardar()['status']!=='error') throw new RuntimeException('Color duplicado aceptado');
     $colorId = (int)$color['id_color'];
-    $_POST = ['nombre'=>'QA segundo '.$sufijo,'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo'];
+    $_POST = ['nombre'=>'QA segundo '.$sufijo,'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo','sku'=>'QASMOKE2'.$sufijo,'stock'=>'1'];
     $segundo = Productos::store();
     if ($segundo['status']!=='success') throw new RuntimeException('No se creó segundo producto de prueba');
     $qaSegundoProducto = (int)$segundo['id'];
+    $eventoProductoInicial = $db->prepare("SELECT COUNT(*) FROM inventario_eventos e JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=? AND e.tipo_evento='entrada_inicial'");
+    $eventoProductoInicial->execute([$qaSegundoProducto]);
+    if ((int)$eventoProductoInicial->fetchColumn()!==1) throw new RuntimeException('El stock inicial del producto no quedó trazado');
+    $_POST=['id'=>$qaSegundoProducto];
+    if (Productos::deleteProducto()['status']!=='error') throw new RuntimeException('Se eliminó un producto con historial de inventario');
     $_POST = ['id_producto'=>$qaSegundoProducto,'nombre'=>'Icey Blue'];
     $otroColor = Colores::guardar();
     if ($otroColor['status']!=='success' || (int)$otroColor['id_color']===$colorId) throw new RuntimeException('No se permitió el mismo color en otro producto');
@@ -112,21 +125,70 @@ try {
     $variante = Variantes::store();
     if ($variante['status']!=='success') throw new RuntimeException('No se creó variante sin SKU manual');
     $sku = $variante['sku'];
-    if (!preg_match('/^'.Productos::codigo($qaProducto).'V[A-F0-9]{12}$/D', $sku)) throw new RuntimeException('SKU automático incorrecto');
+    $eventoVarianteInicial = $db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=? AND tipo_evento='entrada_inicial'");
+    $eventoVarianteInicial->execute([(int)$variante['id']]);
+    if ((int)$eventoVarianteInicial->fetchColumn()!==1) throw new RuntimeException('La variante con stock inicial no registró su evento');
+    $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'L','corte'=>'No aplica','stock'=>'10','id_operacion_ajuste'=>bin2hex(random_bytes(16))];
+    if (Variantes::updateVariante()['status']!=='error') throw new RuntimeException('Se alteró la identidad de una variante con historial');
+    $_POST=['id'=>$variante['id']];
+    if (Variantes::getById()['variante']['talla_variante']!=='M') throw new RuntimeException('La identidad histórica de la variante cambió');
+    $_POST=['id'=>(int)$variante['id']];
+    if (Variantes::deleteVariante()['status']!=='error') throw new RuntimeException('Se eliminó una variante con historial de inventario');
+    $_POST=['id'=>$qaProducto];
+    if (Productos::deleteProducto()['status']!=='error') throw new RuntimeException('Se eliminó un producto con movimientos históricos');
+    $colorSku = $db->prepare('SELECT abreviatura_color FROM productos_colores WHERE id_color=?');
+    $colorSku->execute([$colorId]);
+    $esperado = Variantes::skuAutomatico($qaProducto,(string)$colorSku->fetchColumn(),'M','No aplica');
+    if ($sku !== $esperado) throw new RuntimeException('SKU automático incorrecto');
     if (Variantes::store()['status']!=='error') throw new RuntimeException('Combinación duplicada aceptada');
-    $_POST['talla']='L'; $_POST['stock']='15'; $_POST['sku']=$sku;
+    $_POST=['id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'L','corte'=>'No aplica','stock'=>'15','sku'=>$sku];
     $segundaVariante = Variantes::store();
-    if ($segundaVariante['status']!=='success' || $segundaVariante['sku']===$sku) throw new RuntimeException('No se generó un SKU distinto al enviado por el cliente');
-    $_POST['id']=$segundaVariante['id']; $_POST['sku']='MANUAL123';
+    if ($segundaVariante['status']!=='success' || $segundaVariante['sku']===$sku) throw new RuntimeException('No se generó un SKU distinto al enviado por el cliente: '.json_encode($segundaVariante));
+    $_POST['id']=$segundaVariante['id']; $_POST['sku']='MANUAL123'; $_POST['id_operacion_ajuste']=bin2hex(random_bytes(16));
     if (Variantes::updateVariante()['status']!=='success') throw new RuntimeException('No se editó variante');
     $_POST=['id'=>$segundaVariante['id']];
     if (Variantes::getById()['variante']['sku_variante']!==$segundaVariante['sku']) throw new RuntimeException('Se sobrescribió el SKU en la edición');
     $skuAnterior = 'QA-'.$sufijo;
     $db->prepare('UPDATE productos_variantes SET sku_variante=? WHERE id_variante=?')->execute([$skuAnterior,$variante['id']]);
-    $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'M','corte'=>'No aplica','stock'=>'10'];
+    $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'M','corte'=>'No aplica','stock'=>'10','id_operacion_ajuste'=>bin2hex(random_bytes(16))];
     if (Variantes::updateVariante()['status']!=='success') throw new RuntimeException('No se editó una variante con SKU anterior sin enviar SKU');
     $_POST=['id'=>$variante['id']];
     if (Variantes::getById()['variante']['sku_variante']!==$skuAnterior) throw new RuntimeException('Se modificó un SKU anterior');
+    $_POST=['id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'S','corte'=>'No aplica','stock'=>'0'];
+    $varianteCero=Variantes::store();
+    if ($varianteCero['status']!=='success') throw new RuntimeException('No se creó variante temporal con stock cero');
+    $eventoCero=$db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=? AND tipo_evento='entrada_inicial'");
+    $eventoCero->execute([(int)$varianteCero['id']]);
+    if ((int)$eventoCero->fetchColumn()!==0) throw new RuntimeException('La variante con stock cero generó un ingreso ficticio');
+    $tokensAjuste = [bin2hex(random_bytes(16)),bin2hex(random_bytes(16)),bin2hex(random_bytes(16))];
+    foreach ([[12,$tokensAjuste[0]],[10,$tokensAjuste[1]],[12,$tokensAjuste[2]]] as [$stockDestino,$tokenAjuste]) {
+        $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'M','corte'=>'No aplica','stock'=>(string)$stockDestino,'id_operacion_ajuste'=>$tokenAjuste];
+        if (Variantes::updateVariante()['status']!=='success') throw new RuntimeException('Falló una operación nueva de ajuste manual');
+    }
+    $stockCiclo=$db->prepare('SELECT stock_variante FROM productos_variantes WHERE id_variante=?');
+    $stockCiclo->execute([(int)$variante['id']]);
+    if ((int)$stockCiclo->fetchColumn()!==12) throw new RuntimeException('El ciclo de ajustes no dejó el saldo esperado');
+    $idOperacionFinal='ajuste_manual:'.$tokensAjuste[2].':'.$variante['id'];
+    $soportaOperacion=(int)$db->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='inventario_eventos' AND column_name='id_operacion'")->fetchColumn()===1;
+    if ($soportaOperacion) {
+        $eventosCiclo=$db->prepare('SELECT COUNT(*) FROM inventario_eventos WHERE id_operacion IN (?,?,?)');
+        $eventosCiclo->execute([
+            'ajuste_manual:'.$tokensAjuste[0].':'.$variante['id'],
+            'ajuste_manual:'.$tokensAjuste[1].':'.$variante['id'],
+            $idOperacionFinal,
+        ]);
+        if ((int)$eventosCiclo->fetchColumn()!==3) throw new RuntimeException('El ciclo A→B→A→B no conservó tres operaciones distintas');
+    }
+    $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'M','corte'=>'No aplica','stock'=>'12','id_operacion_ajuste'=>$tokensAjuste[2]];
+    if (Variantes::updateVariante()['status']!=='success') throw new RuntimeException('El reintento del ajuste no fue idempotente');
+    $stockCiclo->execute([(int)$variante['id']]);
+    if ((int)$stockCiclo->fetchColumn()!==12) throw new RuntimeException('El reintento duplicó el ajuste');
+    if ($soportaOperacion) {
+        $_POST=['id'=>$variante['id'],'id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'M','corte'=>'No aplica','stock'=>'13','id_operacion_ajuste'=>$tokensAjuste[2]];
+        if (Variantes::updateVariante()['status']!=='error') throw new RuntimeException('Se aceptó reutilizar el token con parámetros distintos');
+        $stockCiclo->execute([(int)$variante['id']]);
+        if ((int)$stockCiclo->fetchColumn()!==12) throw new RuntimeException('El conflicto de token modificó el stock');
+    }
     foreach (['-1','1.5','2147483648'] as $stockInvalido) {
         $_POST=['id_producto'=>$qaProducto,'id_color'=>$colorId,'talla'=>'S','corte'=>'No aplica','stock'=>$stockInvalido];
         if (Variantes::store()['status']!=='error') throw new RuntimeException('Se aceptó stock inválido');
@@ -134,7 +196,22 @@ try {
     $_POST=['id'=>$qaProducto];
     $detalle = Productos::getById();
     if ($detalle['producto']['codigo_producto']!==Productos::codigo($qaProducto)) throw new RuntimeException('Código del producto incorrecto');
-    if ((int)$detalle['producto']['stock_total']!==25) throw new RuntimeException('Stock total incorrecto');
+    if ((int)$detalle['producto']['stock_total']!==27) throw new RuntimeException('Stock total incorrecto');
+    $p=$detalle['producto']; $tokenTotal=bin2hex(random_bytes(16));
+    $postAjusteTotal=['id'=>$qaProducto,'id_categoria'=>$p['id_categoria'],'nombre'=>$p['nombre_producto'],'url'=>$p['url_producto'],'descripcion'=>$p['descripcion_producto'],'precio'=>$p['precio_producto'],'estado'=>$p['estado_producto'],'stock_total'=>'30','id_operacion_ajuste'=>$tokenTotal];
+    $_POST=$postAjusteTotal;
+    if (Productos::updateProducto()['status']!=='success') throw new RuntimeException('No se pudo ajustar el stock total');
+    $_POST=$postAjusteTotal;
+    if (Productos::updateProducto()['status']!=='success') throw new RuntimeException('El reintento del ajuste total no fue idempotente');
+    $detalle=Productos::getById();
+    if ((int)$detalle['producto']['stock_total']!==30) throw new RuntimeException('El ajuste total repetido alteró el saldo');
+    if ($soportaOperacion) {
+        $_POST=$postAjusteTotal;
+        $_POST['stock_total']='31';
+        if (Productos::updateProducto()['status']!=='error') throw new RuntimeException('Se aceptó reutilizar el token de stock total con otro destino');
+        $detalle=Productos::getById();
+        if ((int)$detalle['producto']['stock_total']!==30) throw new RuntimeException('El conflicto del ajuste total modificó el stock');
+    }
     if ($_POST['id'] && ($pedidoId=(int)$db->query('SELECT id_pedido FROM pedidos LIMIT 1')->fetchColumn())) {
         $_POST=['id'=>$pedidoId,'estado'=>'cancelado'];
         if (PedidosAdmin::cambiarEstado()['status']!=='error') throw new RuntimeException('Cancelación administrativa aceptada');
@@ -142,6 +219,11 @@ try {
         if (PedidosAdmin::cambiarEstado()['status']!=='error') throw new RuntimeException('Salto de estado aceptado');
     }
 } finally {
+    foreach ([$qaProducto, $qaSegundoProducto] as $productoTemporal) {
+        if ($productoTemporal) {
+            $db->prepare('DELETE e FROM inventario_eventos e JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=?')->execute([$productoTemporal]);
+        }
+    }
     if ($qaProducto) { $_POST=['id'=>$qaProducto]; $borrado=Productos::deleteProducto(); if ($borrado['status']!=='success') throw new RuntimeException('No se limpió producto QA'); }
     if ($qaSegundoProducto) { $_POST=['id'=>$qaSegundoProducto]; $borrado=Productos::deleteProducto(); if ($borrado['status']!=='success') throw new RuntimeException('No se limpió segundo producto QA'); }
 }

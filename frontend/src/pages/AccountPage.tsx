@@ -15,7 +15,7 @@ const tabs = [
   { id: 'datos', texto: 'Datos' },
 ] as const;
 type Tab = (typeof tabs)[number]['id'];
-const nombresEstado: Record<string, string> = { pagado: 'Pagado', en_preparacion: 'En preparación', enviado: 'Enviado', en_reparto: 'En reparto', entregado: 'Entregado', cancelado: 'Cancelado' };
+const nombresEstado: Record<string, string> = { pagado: 'Pagado', en_preparacion: 'En preparación', enviado: 'Enviado', en_reparto: 'En reparto', entregado: 'Entregado', reembolsado: 'Reembolsado', cancelado: 'Cancelado' };
 const etapasPedido = [
   { estado: 'pagado', etiqueta: 'Pagado' },
   { estado: 'en_preparacion', etiqueta: 'En preparación' },
@@ -56,6 +56,7 @@ export function AccountPage() {
   const [error, setError] = useState('');
   const [mensaje, setMensaje] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [filtroPedidos, setFiltroPedidos] = useState<'todos' | 'curso' | 'entregados' | 'cancelados'>('todos');
 
   useEffect(() => { if (!cargandoSesion && !usuario) navigate('/entrar', { replace: true }); }, [cargandoSesion, usuario, navigate]);
   useEffect(() => {
@@ -102,6 +103,12 @@ export function AccountPage() {
   const tab = (value: Tab) => { setError(''); setMensaje(''); setParams(value === 'resumen' ? {} : { tab: value }); };
   const totalBolsa = bolsa.reduce((sum, item) => sum + item.price * item.cantidad, 0);
   const totalPrendas = bolsa.reduce((sum, item) => sum + item.cantidad, 0);
+  const pedidosEnCurso = pedidos.filter((pedido) => ['pagado', 'en_preparacion', 'enviado', 'en_reparto'].includes(pedido.estado));
+  const pedidosEntregados = pedidos.filter((pedido) => pedido.estado === 'entregado');
+  const pedidosCancelados = pedidos.filter((pedido) => pedido.estado === 'cancelado');
+  const pedidosVisibles = filtroPedidos === 'curso' ? pedidosEnCurso
+    : filtroPedidos === 'entregados' ? pedidosEntregados
+      : filtroPedidos === 'cancelados' ? pedidosCancelados : pedidos;
   const actual = pedidos.find((pedido) => ['pagado', 'en_preparacion', 'enviado', 'en_reparto'].includes(pedido.estado));
   const etapaPedido = actual ? nombresEstado[actual.estado] ?? actual.estado : 'Pagado';
   const indiceEtapaActual = actual ? etapasPedido.findIndex((etapa) => etapa.estado === actual.estado) : -1;
@@ -157,7 +164,7 @@ export function AccountPage() {
   return <div className="kl-rise mx-auto max-w-[1200px]">
     <Seo title="Mi cuenta" description="Gestiona tus favoritos, direcciones, bolsa, medidas y pedidos en Kloset." path="/cuenta" noindex />
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-ink pb-6">
-      <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center bg-ink font-display text-4xl text-paper">{usuario.nombre.charAt(0).toUpperCase()}</div><div><p className="mb-1 font-narrow text-xs uppercase tracking-[0.1em] text-soft">Mi cuenta</p><h1 className="font-display text-[34px] leading-none">{usuario.nombre}</h1><p className="mt-2 text-sm text-soft">{usuario.correo}</p></div></div>
+      <div className="flex items-center gap-4"><div className="flex h-16 w-16 items-center justify-center bg-ink font-display text-4xl text-paper">{usuario.nombre.charAt(0).toUpperCase()}</div><div><p className="mb-1 kl-type-label uppercase tracking-[0.1em] text-soft">Mi cuenta</p><h1 className="kl-type-page">{usuario.nombre}</h1><p className="mt-2 kl-type-secondary text-soft">{usuario.correo}</p></div></div>
       <Link to="/medidas" className="inline-flex min-h-12 items-center bg-ink px-5 font-narrow text-xs font-semibold uppercase tracking-[0.08em] text-paper">{tienePerfil ? 'Actualizar mis medidas' : 'Crear perfil de medidas'}</Link>
     </div>
     <nav aria-label="Secciones de mi cuenta" className="no-scrollbar mb-7 flex gap-6 overflow-x-auto border-b border-ink">
@@ -183,12 +190,12 @@ export function AccountPage() {
 
       <div className="grid gap-8 lg:grid-cols-[1.35fr_0.95fr]">
         <section>
-          <div className="border-b border-ink pb-3"><p className="font-narrow text-[11px] font-semibold uppercase tracking-[0.14em] text-soft">Tu pedido en curso</p></div>
+          <div className="border-b border-ink pb-3"><p className="kl-type-label font-semibold uppercase tracking-[0.14em] text-soft">Tu pedido en curso</p></div>
 
           {actual ? <div className="border-b border-rule pb-5">
             <div className="mt-4 flex items-center justify-between gap-3">
-              <Link to={`/pedidos/${actual.id}`} className="font-display text-[30px] leading-none tracking-[-0.04em] text-ink">{actual.ref}</Link>
-              <span className="font-narrow text-[10px] font-semibold uppercase tracking-[0.12em] text-red">{etapaPedido}</span>
+              <Link to={`/pedidos/${actual.id}`} className="kl-type-section text-ink">{actual.ref}</Link>
+              <span className="kl-type-label font-semibold uppercase tracking-[0.12em] text-red">{etapaPedido}</span>
             </div>
 
             <div className="mt-6 grid grid-cols-5 gap-2 border-b border-rule pb-3">
@@ -199,7 +206,7 @@ export function AccountPage() {
                 const isCurrent = pedidoCancelado ? esUltima : index === indiceEtapaActual;
                 return <div key={etapa.estado} className="text-center">
                   <div className="mb-2 h-[2px] w-full bg-rule" style={{ background: ok ? 'var(--red)' : 'var(--rule)' }} />
-                  <span className="block font-narrow text-[10px] font-semibold uppercase tracking-[0.12em]" style={{ color: isCurrent ? 'var(--red)' : 'var(--soft)' }}>{etiqueta}</span>
+                  <span className="block kl-type-label font-semibold uppercase tracking-[0.08em]" style={{ color: isCurrent ? 'var(--red)' : 'var(--soft)' }}>{etiqueta}</span>
                 </div>;
               })}
             </div>
@@ -209,19 +216,19 @@ export function AccountPage() {
           </div> : <p className="py-6 text-sm text-soft">{pedidos.length ? <>No tienes pedidos en curso. <button type="button" onClick={() => tab('pedidos')} className="underline">Revisa tus pedidos</button>.</> : <>Aún no tienes pedidos. <Link to="/catalogo" className="underline">Explora el catálogo</Link>.</>}</p>}
 
           <div className="mt-6">
-            <div className="border-b border-ink pb-3"><p className="font-narrow text-[11px] font-semibold uppercase tracking-[0.14em] text-soft">Avisos</p></div>
+            <div className="border-b border-ink pb-3"><p className="kl-type-label font-semibold uppercase tracking-[0.14em] text-soft">Avisos</p></div>
             {avisos.length ? avisos.slice(0, 4).map((aviso) => <div key={aviso.id_notificacion} className="border-b border-rule py-3 text-sm text-body"><div className="flex items-start gap-3"><span className="mt-1 h-2 w-2 shrink-0 bg-red" />{aviso.id_pedido ? <Link to={`/pedidos/${aviso.id_pedido}`} className="underline">{aviso.mensaje_notificacion}</Link> : <span>{aviso.mensaje_notificacion}</span>}</div><small className="mt-2 ml-5 block text-soft">{aviso.fecha_creacion}</small></div>) : <p className="py-5 text-sm text-soft">Sin avisos por ahora.</p>}
           </div>
         </section>
 
         <aside className="border-t-[3px] border-red bg-surface p-5">
-          <div className="border-b border-ink pb-3"><p className="font-narrow text-[11px] font-semibold uppercase tracking-[0.14em] text-soft">Tu perfil de ajuste</p></div>
+          <div className="border-b border-ink pb-3"><p className="kl-type-label font-semibold uppercase tracking-[0.14em] text-soft">Tu perfil de ajuste</p></div>
 
           {tienePerfil ? <>
             <div className="mt-5 space-y-3 text-sm text-body">
               {[['Estatura', medidas.h], ['Pecho', medidas.chest], ['Cintura', medidas.waist], ['Cadera', medidas.hip]].map(([label, value]) => (
                 <div key={label as string} className="flex items-center justify-between gap-3 border-b border-rule pb-2 last:border-b-0 last:pb-0">
-                  <span className="font-narrow text-[10px] font-semibold uppercase tracking-[0.12em] text-soft">{label as string}</span>
+                  <span className="kl-type-label font-semibold uppercase tracking-[0.08em] text-soft">{label as string}</span>
                   <strong className="font-display text-[20px] leading-none">{value as number} cm</strong>
                 </div>
               ))}
@@ -235,66 +242,62 @@ export function AccountPage() {
       </div>
     </div>}
 
-    {active === 'favoritos' && <section><div className="mb-4 flex justify-between gap-3"><div><h2 className="font-display text-[30px]">Mis favoritos</h2><p className="text-sm text-soft">Prendas que te encantan. Revisa la talla antes de añadirlas a la bolsa.</p></div><span className="text-sm text-soft">{favoritos.length} {favoritos.length === 1 ? 'prenda' : 'prendas'}</span></div>{favoritos.length ? favoritos.map((p) => <div key={p.id_producto} className="flex flex-wrap items-center gap-4 border-b border-rule py-4"><Link to={`/producto/${p.url_producto}`} className="h-24 w-24 shrink-0 bg-surface"><img src={p.url_imagen ?? ''} alt="" className="h-full w-full object-cover" /></Link><div className="min-w-0 flex-1"><Link to={`/producto/${p.url_producto}`} className="font-display text-xl">{p.nombre_producto}</Link><p className="text-sm text-soft">{p.nombre_categoria}{Number(p.stock) <= 0 ? ' · Sin stock' : ''}</p></div><span className="font-display text-xl">{money(Number(p.precio_producto))}</span><Link to={`/producto/${p.url_producto}`} className="inline-flex min-h-11 items-center bg-ink px-4 font-narrow text-xs font-semibold uppercase text-paper">Ver producto</Link><button type="button" onClick={() => void quitarFavorito(p.id_producto)} aria-label={`Quitar ${p.nombre_producto} de favoritos`} className="min-h-11 min-w-11 cursor-pointer border border-rule bg-transparent text-xl text-red">♥</button></div>) : <p className="border-t border-rule py-10 text-center text-sm text-soft">Aún no tienes favoritos. <Link to="/catalogo" className="underline">Explora el catálogo</Link>.</p>}</section>}
+    {active === 'favoritos' && <section><div className="mb-4 flex justify-between gap-3"><div><h2 className="kl-type-section">Mis favoritos</h2><p className="kl-type-secondary text-soft">Prendas que te encantan. Revisa la talla antes de añadirlas a la bolsa.</p></div><span className="kl-type-secondary text-soft">{favoritos.length} {favoritos.length === 1 ? 'prenda' : 'prendas'}</span></div>{favoritos.length ? favoritos.map((p) => <div key={p.id_producto} className="flex flex-wrap items-center gap-4 border-b border-rule py-4"><Link to={`/producto/${p.url_producto}`} className="flex h-24 w-24 shrink-0 items-center justify-center bg-surface">{p.url_imagen ? <img src={p.url_imagen} alt="" className="h-full w-full object-cover" /> : <span className="kl-type-label text-soft">Sin foto</span>}</Link><div className="min-w-0 flex-1"><Link to={`/producto/${p.url_producto}`} className="kl-type-product">{p.nombre_producto}</Link><p className="kl-type-secondary text-soft">{p.nombre_categoria}{Number(p.stock) <= 0 ? ' · Sin stock' : ''}</p></div><span className="kl-type-product">{money(Number(p.precio_producto))}</span><Link to={`/producto/${p.url_producto}`} className="inline-flex min-h-11 items-center bg-ink px-4 font-narrow text-xs font-semibold uppercase text-paper">Ver producto</Link><button type="button" onClick={() => void quitarFavorito(p.id_producto)} aria-label={`Quitar ${p.nombre_producto} de favoritos`} className="min-h-11 min-w-11 cursor-pointer border border-rule bg-transparent text-xl text-red">♥</button></div>) : <p className="border-t border-rule py-10 text-center kl-type-secondary text-soft">Aún no tienes favoritos. <Link to="/catalogo" className="underline">Explora el catálogo</Link>.</p>}</section>}
 
     {active === 'bolsa' && <CartPage compact />}
 
     {active === 'pedidos' && <section>
-      <h2 className="mb-1 font-display text-[30px]">Mis pedidos</h2>
-      <p className="mb-5 text-sm text-soft">Aquí puedes consultar el estado de tus pedidos.</p>
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+        <div><p className="mb-1 kl-type-label font-semibold uppercase tracking-[0.14em] text-red">Tu cuenta</p><h2 className="kl-type-section">Mis pedidos</h2></div>
+        <div className="flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label="Filtrar pedidos">
+          {[
+            { id: 'todos', label: 'Todos', count: pedidos.length },
+            { id: 'curso', label: 'En curso', count: pedidosEnCurso.length },
+            { id: 'entregados', label: 'Entregados', count: pedidosEntregados.length },
+            { id: 'cancelados', label: 'Cancelados', count: pedidosCancelados.length },
+          ].map((filtro) => <button key={filtro.id} type="button" aria-pressed={filtroPedidos === filtro.id} onClick={() => setFiltroPedidos(filtro.id as typeof filtroPedidos)} className={`min-h-10 shrink-0 rounded-full border px-3 font-narrow text-xs font-semibold uppercase tracking-[0.06em] transition-colors ${filtroPedidos === filtro.id ? 'border-ink bg-ink text-paper' : 'border-rule bg-transparent text-body hover:border-ink'}`}>{filtro.label} · {filtro.count}</button>)}
+        </div>
+      </div>
 
-      {pedidos.length ? pedidos.map((p) => {
-        const totalUnidades = p.items.reduce((n, it) => n + it.cantidad, 0);
-        const estadoLabel = (nombresEstado[p.estado] ?? p.estado).toUpperCase();
-        const estadoColor = p.estado === 'entregado' ? 'text-green-700' : 'text-red';
-        const estadoAction = ['pagado', 'enviado', 'en_reparto'].includes(p.estado) ? 'SEGUIR ENVÍO' : 'VER DETALLE';
-        const entregaTexto = p.estado === 'entregado'
-          ? 'Pedido entregado'
-          : `Entrega estimada el ${fechaEntrega(p)}`;
-
-        return <div key={p.id} className="flex flex-wrap items-center gap-5 border-t border-rule py-5">
-          <div className="flex shrink-0 gap-2">
-            {p.items.slice(0, 2).map((it, i) => (
-              <div key={`${p.id}-${i}`} className="h-20 w-16 overflow-hidden border border-rule bg-surface">
-                <img src={it.imagen ?? ''} alt="" className="h-full w-full object-cover" />
+      {pedidos.length ? pedidosVisibles.length ? <div className="space-y-3">
+        {pedidosVisibles.map((p) => {
+          const totalUnidades = p.items.reduce((n, it) => n + it.cantidad, 0);
+          const estadoLabel = p.estado === 'entregado' && p.reembolsoParcialConfirmado
+            ? 'Entregado con reembolso parcial'
+            : nombresEstado[p.estado] ?? p.estado;
+          const estadoColor = p.estado === 'entregado' ? 'bg-green-50 text-green-800'
+            : p.estado === 'reembolsado' ? 'bg-amber-50 text-amber-900'
+            : p.estado === 'cancelado' ? 'bg-surface-2 text-soft' : 'bg-red/10 text-red';
+          const estadoAction = ['pagado', 'enviado', 'en_reparto'].includes(p.estado) ? 'Seguir envío' : 'Ver detalle';
+          const resumenPrendas = p.items.slice(0, 2).map((item) => `${item.name} · ${item.color} · Talla ${item.size} · ${item.cantidad} ud.`).join(' / ');
+          const fechaCorta = p.fecha;
+          return <article key={p.id} className="border border-rule bg-paper px-4 py-4 sm:px-5">
+            <p className="mb-3 kl-type-meta font-narrow font-semibold uppercase tracking-[0.1em] text-soft">{p.ref} · {fechaCorta}</p>
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 lg:grid-cols-[auto_minmax(0,1fr)_auto_auto_auto]">
+              <div className="flex shrink-0 gap-2">
+                {p.items.slice(0, 2).map((it, i) => <div key={`${p.id}-${i}`} className="flex h-[84px] w-[68px] items-center justify-center overflow-hidden border border-rule bg-surface">{it.imagen ? <img src={it.imagen} alt="" className="h-full w-full object-cover" /> : <span className="kl-type-label text-center text-soft">Sin foto</span>}</div>)}
+                {p.items.length > 2 && <div className="flex h-[84px] w-[68px] items-center justify-center border border-rule bg-surface font-display text-lg text-ink">+{p.items.length - 2}</div>}
               </div>
-            ))}
-            {p.items.length > 2 && <div className="flex h-20 w-16 items-center justify-center border border-rule bg-surface font-display text-2xl text-ink">+{p.items.length - 2}</div>}
-          </div>
-
-          <div className="min-w-0 flex-1 text-left">
-            <Link to={`/pedidos/${p.id}`} className="font-display text-[30px] leading-none tracking-[-0.04em] text-ink">{p.ref}</Link>
-            <div className="mt-2 flex items-center gap-4 text-sm text-soft">
-              <span>{p.fecha}</span>
-              <span>·</span>
-              <span>{totalUnidades} {totalUnidades === 1 ? 'prenda' : 'prendas'}</span>
+              <div className="min-w-0">
+                <p className="kl-type-product text-ink">{p.items[0]?.name ?? 'Pedido'}</p>
+                <p className="mt-1 kl-type-meta text-soft">{resumenPrendas}{totalUnidades > 2 ? ` · ${totalUnidades} prendas en total` : ''}</p>
+                <p className="mt-1 kl-type-meta text-soft">{p.estado === 'entregado' ? `Entregado el ${p.fecha}` : p.estado === 'cancelado' ? 'Pedido cancelado' : `Llega el ${fechaEntrega(p)}`}</p>
+              </div>
+              <div className="col-span-2 flex flex-wrap items-center justify-between gap-3 lg:col-span-3 lg:contents">
+                <p className="kl-type-secondary font-narrow font-semibold text-ink">{money(p.total)}</p>
+                <span className={`rounded-full px-3 py-1.5 text-center font-narrow text-xs font-semibold ${estadoColor}`}>{estadoLabel}</span>
+                <Link to={`/pedidos/${p.id}`} className="inline-flex min-h-11 items-center justify-center border border-ink bg-transparent px-3 font-narrow text-xs font-semibold uppercase tracking-[0.06em] text-ink hover:bg-ink hover:text-paper">{estadoAction}</Link>
+              </div>
             </div>
-            <p className="mt-3 text-sm text-soft">{entregaTexto}</p>
-          </div>
-
-          <div className="min-w-[115px] text-right">
-            <div className={`border-b-2 pb-2 font-narrow text-[10px] font-semibold uppercase tracking-[0.12em] ${estadoColor}`}>
-              {estadoLabel}
-            </div>
-          </div>
-
-          <div className="min-w-[92px] text-right font-display text-[24px] leading-none text-ink">
-            {money(p.total)}
-          </div>
-
-          <Link to={`/pedidos/${p.id}`} className="inline-flex min-h-11 min-w-[120px] items-center justify-center border border-ink bg-transparent px-4 font-narrow text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">{estadoAction}</Link>
-        </div>;
-      }) : <p className="border-t border-rule py-10 text-center text-sm text-soft">Todavía no hay pedidos.</p>}
+          </article>;
+        })}
+      </div> : <p className="border border-rule px-4 py-10 text-center text-sm text-soft">No hay pedidos en esta categoría.</p> : <p className="border border-rule px-4 py-10 text-center text-sm text-soft">Todavía no hay pedidos.</p>}
     </section>}
 
 
 
     {active === 'datos' && <section className="max-w-[850px]">
-      <h2 className="mb-5 font-display text-[30px]">Datos de la cuenta</h2>
-      <div className="mb-6 flex items-center gap-4 border border-rule bg-surface p-4">
-        <img src="/imagenes/perfil-predeterminado.svg" alt="Imagen de perfil predeterminada" className="h-20 w-20 rounded-full border border-rule bg-paper object-cover" />
-        <div><h3 className="font-display text-xl">Imagen de perfil</h3><p className="mt-1 text-sm text-soft">Imagen predeterminada de tu cuenta.</p></div>
-      </div>
+      <h2 className="mb-5 kl-type-section">Datos de la cuenta</h2>
       <form onSubmit={guardarDatos}>
         <div className="border-y border-ink">
           <label className="grid gap-2 border-b border-rule py-4 sm:grid-cols-[180px_1fr]">
@@ -323,7 +326,7 @@ export function AccountPage() {
             {direcciones.map((direccion) => <article key={direccion.id} className="flex flex-wrap items-center gap-4 border border-rule p-4">
               <span aria-hidden="true" className="text-xl">⌂</span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{direccion.nombre} {Boolean(direccion.principal) && <span className="ml-2 bg-red/10 px-2 py-1 font-narrow text-[10px] font-normal uppercase text-red">Principal</span>}</p>
+                <p className="text-sm font-semibold">{direccion.nombre} {Boolean(direccion.principal) && <span className="ml-2 bg-red/10 px-2 py-1 font-narrow text-xs font-normal uppercase text-red">Principal</span>}</p>
                 <p className="mt-1 text-sm text-body">{direccion.direccion}</p>
                 <p className="text-sm text-body">{direccion.ciudad}, {nombreCortoDepartamento(direccion.departamento)}, Perú</p>
                 {direccion.referencia && <p className="text-xs text-soft">{direccion.referencia}</p>}

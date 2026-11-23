@@ -177,7 +177,7 @@ function Etiquetas({
                 className="whitespace-nowrap border-l-[3px] bg-paper/95 px-2 py-1 shadow-sm"
                 style={{ borderColor: COLOR_ESTADO[zona.estado] }}
               >
-                <span className="block font-narrow text-[10px] font-semibold uppercase leading-none tracking-[0.1em] text-soft">
+                <span className="block font-narrow text-xs font-semibold uppercase leading-none tracking-[0.1em] text-soft">
                   {zona.zona} <span className="text-ink">{formatoHolgura(zona.holguraCm)}</span>
                 </span>
                 <span className="mt-1 block text-[12px] font-semibold leading-none text-ink">{etiquetaZona(zona)}</span>

@@ -23,13 +23,17 @@ $rol = (int)$db->query("SELECT id_rol FROM sistema_roles WHERE nombre_rol='Clien
 $adminId = (int)$db->query("SELECT u.id_usuario_sistema FROM sistema_usuarios u JOIN sistema_roles r ON r.id_rol=u.id_rol WHERE r.nombre_rol='Administrador' AND u.estado_usuario_sistema='activo' LIMIT 1")->fetchColumn();
 $categoriaId = (int)$db->query("SELECT id_categoria FROM categorias WHERE estado_categoria='activo' LIMIT 1")->fetchColumn();
 comprobar($rol>0 && $adminId>0 && $categoriaId>0,'Faltan datos para probar');
-$usuarioId = 0; $qaProducto = 0; $ordenes = []; $restaurar = [];
+$usuarioId = 0; $qaProducto = 0; $varianteId = 0; $ordenes = []; $restaurar = [];
 try {
     $admin=new Usuario($adminId); $admin->setLogeado(true); $_SESSION['usuario']=$admin;
-    $_POST=['nombre'=>'QA SKU pedido '.bin2hex(random_bytes(6)),'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo'];
+    $skuTemporal='QACUST'.bin2hex(random_bytes(6));
+    $_POST=['nombre'=>'QA SKU pedido '.$skuTemporal,'id_categoria'=>$categoriaId,'precio'=>'99.90','estado'=>'activo','sku'=>$skuTemporal,'stock'=>'0'];
     $producto=Productos::store();
     comprobar($producto['status']==='success','No se creó producto temporal');
     $qaProducto=(int)$producto['id'];
+    $sinIngresoInicial=$db->prepare("SELECT COUNT(*) FROM inventario_eventos e JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=? AND e.tipo_evento='entrada_inicial'");
+    $sinIngresoInicial->execute([$qaProducto]);
+    comprobar((int)$sinIngresoInicial->fetchColumn()===0,'Una variante inicial con stock cero generó un ingreso ficticio');
     $_POST=['id_producto'=>$qaProducto,'nombre'=>'QA Azul'];
     $color=Colores::guardar();
     comprobar($color['status']==='success','No se creó color temporal');
@@ -39,6 +43,9 @@ try {
     $varianteId=(int)$variante['id'];
     $sku=$variante['sku'];
     $stockInicial=10;
+    $eventoInicial=$db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=? AND tipo_evento='entrada_inicial'");
+    $eventoInicial->execute([$varianteId]);
+    comprobar((int)$eventoInicial->fetchColumn()===1,'La creación de variante no registró el ingreso inicial');
     $correo = 'qa-pedido-'.bin2hex(random_bytes(6)).'@example.invalid';
     $db->prepare('INSERT INTO sistema_usuarios (id_rol,nombre_usuario_sistema,correo_usuario_sistema,contrasena_usuario_sistema) VALUES (?,?,?,?)')
         ->execute([$rol,'QA Pedidos',$correo,password_hash(bin2hex(random_bytes(16)),PASSWORD_DEFAULT)]);
@@ -59,10 +66,20 @@ try {
     };
 
     $primero=$crear();
+    $soportaTrazabilidad=(int)$db->query("SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='inventario_eventos' AND column_name='id_operacion'")->fetchColumn()===1;
+    if ($soportaTrazabilidad) {
+        $eventoCompra=$db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_operacion=?");
+        $eventoCompra->execute(['venta:'.$primero.':'.$varianteId.':1']);
+        comprobar((int)$eventoCompra->fetchColumn()===1,'Compra sin evento trazable único');
+    } else {
+        $eventoCompra=$db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_variante=? AND tipo_evento='venta'");
+        $eventoCompra->execute([$varianteId]);
+        comprobar((int)$eventoCompra->fetchColumn()>=1,'Compra sin evento de stock');
+    }
     $sth=$db->prepare('SELECT sku_compra FROM pedidos_items WHERE id_pedido=?');
     $sth->execute([$primero]);
     comprobar($sth->fetchColumn()===$sku,'El pedido no conservó el SKU automático');
-    $_POST=['id'=>$varianteId,'id_producto'=>$qaProducto,'id_color'=>$color['id_color'],'talla'=>'M','corte'=>'Regular','stock'=>'9','sku'=>'MANUAL123'];
+    $_POST=['id'=>$varianteId,'id_producto'=>$qaProducto,'id_color'=>$color['id_color'],'talla'=>'M','corte'=>'Regular','stock'=>'9','sku'=>'MANUAL123','id_operacion_ajuste'=>bin2hex(random_bytes(16))];
     comprobar(Variantes::updateVariante()['status']==='success','No se pudo editar stock de una variante vendida');
     $_POST=['id'=>$varianteId];
     comprobar(Variantes::getById()['variante']['sku_variante']===$sku,'La edición cambió el SKU de una variante vendida');
@@ -72,6 +89,11 @@ try {
     $_POST=['id'=>$primero];
     comprobar(Pedidos::cancelar()['status']==='success','No se canceló pedido pagado');
     comprobar(Pedidos::cancelar()['status']==='success','Cancelación repetida no fue idempotente');
+    if ($soportaTrazabilidad) {
+        $eventoCancelacion=$db->prepare("SELECT COUNT(*) FROM inventario_eventos WHERE id_operacion=?");
+        $eventoCancelacion->execute(['cancelacion_cliente:'.$primero.':'.$varianteId]);
+        comprobar((int)$eventoCancelacion->fetchColumn()===1,'Cancelación sin entrada trazable única');
+    }
     $sth=$db->prepare('SELECT stock_variante FROM productos_variantes WHERE id_variante=?');
     $sth->execute([$varianteId]);
     comprobar((int)$sth->fetchColumn()===$stockInicial,'Stock no se restauró exactamente una vez');
@@ -91,11 +113,12 @@ try {
     $codigo=Pedidos::codigoEntrega()['codigo'] ?? null;
     comprobar(is_string($codigo) && preg_match('/^\d{8}$/',$codigo),'Código privado ausente');
     $_SESSION['usuario']=$admin;
-    $_POST=['id'=>$segundo,'estado'=>'entregado','codigo_entrega'=>'00000000'];
-    if ($codigo==='00000000') $_POST['codigo_entrega']='11111111';
+    $_POST=['id'=>$segundo,'estado'=>'entregado','codigo_confirmacion'=>'00000000'];
+    if ($codigo==='00000000') $_POST['codigo_confirmacion']='11111111';
     comprobar(PedidosAdmin::cambiarEstado()['status']==='error','Código incorrecto aceptado');
-    $_POST['codigo_entrega']=$codigo;
-    comprobar(PedidosAdmin::cambiarEstado()['status']==='success','Código correcto rechazado');
+    $_POST['codigo_confirmacion']=$codigo;
+    $entrega=PedidosAdmin::cambiarEstado();
+    comprobar($entrega['status']==='success','Código correcto rechazado: '.json_encode(['codigo'=>$codigo,'resultado'=>$entrega]));
     $_SERVER['HTTP_AUTHORIZATION']='Bearer '.$token;
     comprobar(Pedidos::codigoEntrega()['codigo']===null,'Código reutilizable tras entrega');
     echo "OK: SKU automático en pedido, pago, cancelación idempotente, transiciones y código de entrega\n";
@@ -103,6 +126,7 @@ try {
     foreach ($restaurar as $id) {
         $db->prepare('UPDATE productos_variantes v JOIN pedidos_items pi ON pi.id_variante=v.id_variante SET v.stock_variante=v.stock_variante+pi.cantidad_pedido_item WHERE pi.id_pedido=?')->execute([$id]);
     }
+    if ($qaProducto) $db->prepare('DELETE e FROM inventario_eventos e JOIN productos_variantes v ON v.id_variante=e.id_variante WHERE v.id_producto=?')->execute([$qaProducto]);
     foreach ($ordenes as $id) {
         $db->prepare('DELETE FROM pagos WHERE id_pedido=?')->execute([$id]);
         $db->prepare('DELETE FROM notificaciones WHERE id_pedido=?')->execute([$id]);

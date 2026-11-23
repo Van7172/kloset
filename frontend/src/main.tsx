@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
+import { ToastProvider } from './components/ToastNotifications';
 import { KlosetProvider } from './store/KlosetContext';
 import { CatalogPage } from './pages/CatalogPage';
 import { CoveragePage } from './pages/CoveragePage';
@@ -30,7 +31,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <KlosetProvider>
       <BrowserRouter basename={(window as Window & { __KLOSET_ROOT__?: string }).__KLOSET_ROOT__ || undefined}>
-        <Routes>
+        <ToastProvider>
+          <Routes>
           <Route element={<AppLayout />}>
             <Route index element={<CatalogPage />} />
             <Route path="catalogo" element={<CatalogPage irAlCatalogo />} />
@@ -147,7 +149,8 @@ createRoot(document.getElementById('root')!).render(
               }
             />
           </Route>
-        </Routes>
+          </Routes>
+        </ToastProvider>
       </BrowserRouter>
     </KlosetProvider>
   </StrictMode>,

@@ -1,0 +1,234 @@
+erDiagram
+    avatares_3d {
+        int id_avatar_3d PK
+        int id_usuario_sistema FK
+    }
+    cambios_postventa {
+        int id_cambio_postventa PK
+        int id_solicitud_postventa FK
+        int id_item_postventa FK
+        int id_variante_original FK
+        int id_variante_reemplazo FK
+    }
+    carritos {
+        int id_carrito PK
+        int id_usuario_sistema FK
+    }
+    carritos_items {
+        int id_carrito_item PK
+        int id_carrito FK
+        int id_variante FK
+    }
+    categorias {
+        int id_categoria PK
+    }
+    codigos_verificacion {
+        bigint id_codigo_verificacion PK
+        int id_usuario_sistema FK
+    }
+    contactos {
+        int id_contacto PK
+    }
+    direcciones_envio_clientes {
+        int id_direccion_envio PK
+        int id_usuario_sistema FK
+    }
+    favoritos_clientes {
+        int id_usuario_sistema PK, FK
+        int id_producto PK, FK
+    }
+    historial_estados_pedidos {
+        int id_historial_estado_pedido PK
+        int id_pedido FK
+        int id_usuario_sistema FK
+    }
+    historial_solicitudes_postventa {
+        int id_historial_postventa PK
+        int id_solicitud_postventa FK
+        int id_usuario_sistema FK
+    }
+    inventario_eventos {
+        bigint id_evento PK
+        int id_variante FK
+        int id_usuario_sistema FK
+        int id_pedido FK
+        int id_solicitud_postventa FK
+        int id_item_postventa FK
+    }
+    kls_fase32_objetos {
+        varchar objeto PK
+    }
+    notificaciones {
+        int id_notificacion PK
+        int id_usuario_sistema FK
+        int id_pedido FK
+        int id_contacto FK
+    }
+    pagos {
+        int id_pago PK
+        int id_pedido FK
+    }
+    pedidos {
+        int id_pedido PK
+        int id_usuario_sistema FK
+        int id_direccion_envio FK
+    }
+    pedidos_items {
+        int id_pedido_item PK
+        int id_pedido FK
+        int id_variante FK
+    }
+    pedidos_retorno_fisico {
+        int id_retorno PK
+        int id_pedido FK
+        int id_solicitud_postventa FK
+        int id_usuario_registro FK
+        int id_usuario_verificacion FK
+    }
+    pedidos_retorno_fisico_items {
+        int id_retorno_item PK
+        int id_retorno FK
+        int id_pedido_item FK
+        int id_variante FK
+    }
+    pedidos_retorno_fisico_recepciones {
+        int id_recepcion PK
+        int id_retorno_item FK
+        int id_usuario_verificacion FK
+    }
+    perfiles_corporales {
+        int id_perfil_corporal PK
+        int id_usuario_sistema FK
+    }
+    prendas_guardadas_clientes {
+        int id_usuario_sistema PK, FK
+        int id_variante PK, FK
+    }
+    productos {
+        int id_producto PK
+        int id_categoria FK
+    }
+    productos_colores {
+        int id_color PK
+        int id_producto FK
+    }
+    productos_imagenes {
+        int id_imagen PK
+        int id_producto FK
+        int id_color FK
+    }
+    productos_variantes {
+        int id_variante PK
+        int id_producto FK
+        int id_color FK
+    }
+    reembolsos_postventa {
+        int id_reembolso_postventa PK
+        int id_solicitud_postventa FK
+    }
+    secuencias_pedidos {
+        smallint anio PK
+    }
+    sistema_configuraciones {
+        int id_configuracion PK
+    }
+    sistema_migraciones {
+        varchar archivo_migracion PK
+    }
+    sistema_modulos {
+        int id_modulo PK
+    }
+    sistema_roles {
+        int id_rol PK
+    }
+    sistema_secciones {
+        int id_seccion PK
+        int id_modulo FK
+    }
+    sistema_usuarios {
+        int id_usuario_sistema PK
+        int id_rol FK
+    }
+    solicitudes_postventa {
+        int id_solicitud_postventa PK
+        int id_usuario_sistema FK
+        int id_pedido FK
+        int id_admin_resolucion FK
+    }
+    solicitudes_postventa_evidencias {
+        int id_evidencia_postventa PK
+        int id_solicitud_postventa FK
+    }
+    solicitudes_postventa_items {
+        int id_item_postventa PK
+        int id_solicitud_postventa FK
+        int id_pedido_item FK
+        int id_variante FK
+    }
+    usuarios_secciones {
+        int id_usuario_sistema PK, FK
+        int id_seccion PK, FK
+    }
+
+    sistema_usuarios ||--o| avatares_3d : fk_avatar_3d_usuario_cascade
+    solicitudes_postventa_items ||--o| cambios_postventa : fk_cambio_postventa_item_restrict
+    productos_variantes ||--o{ cambios_postventa : fk_cambio_postventa_original_restrict
+    productos_variantes ||--o{ cambios_postventa : fk_cambio_postventa_reemplazo_restrict
+    solicitudes_postventa ||--o{ cambios_postventa : fk_cambio_postventa_solicitud_restrict
+    sistema_usuarios ||--o| carritos : fk_carrito_usuario_cascade
+    carritos ||--o{ carritos_items : fk_carrito_item_carrito_cascade
+    productos_variantes ||--o{ carritos_items : fk_carrito_item_variante_restrict
+    sistema_usuarios o|--o{ codigos_verificacion : fk_codigo_usuario_cascade
+    sistema_usuarios ||--o{ direcciones_envio_clientes : fk_direccion_envio_usuario_cascade
+    productos ||--o{ favoritos_clientes : fk_favoritos_producto_cascade
+    sistema_usuarios ||--o{ favoritos_clientes : fk_favoritos_usuario_cascade
+    pedidos ||--o{ historial_estados_pedidos : fk_historial_pedido_cascade
+    sistema_usuarios o|--o{ historial_estados_pedidos : fk_historial_usuario_admin_set_null
+    solicitudes_postventa ||--o{ historial_solicitudes_postventa : fk_historial_postventa_solicitud_cascade
+    sistema_usuarios o|--o{ historial_solicitudes_postventa : fk_historial_postventa_usuario_set_null
+    solicitudes_postventa_items o|--o{ inventario_eventos : fk_inv_evt_item_postventa_32_restrict
+    pedidos o|--o{ inventario_eventos : fk_inv_evt_pedido_retencion_restrict
+    solicitudes_postventa o|--o{ inventario_eventos : fk_inv_evt_solicitud_retencion_restrict
+    productos_variantes ||--o{ inventario_eventos : fk_inv_evt_variante_retencion_restrict
+    sistema_usuarios o|--o{ inventario_eventos : fk_inventario_evento_usuario_set_null
+    contactos o|--o{ notificaciones : fk_notificacion_contacto_set_null
+    pedidos o|--o{ notificaciones : fk_notificacion_pedido_set_null
+    sistema_usuarios ||--o{ notificaciones : fk_notificacion_usuario_cascade
+    pedidos ||--o| pagos : fk_pago_pedido_restrict
+    direcciones_envio_clientes ||--o{ pedidos : fk_pedido_direccion_envio_restrict
+    sistema_usuarios ||--o{ pedidos : fk_pedido_usuario_restrict
+    pedidos ||--o{ pedidos_items : fk_pedido_item_pedido_cascade
+    productos_variantes ||--o{ pedidos_items : fk_pedido_item_variante_restrict
+    pedidos ||--o| pedidos_retorno_fisico : fk_retorno_pedido_32_restrict
+    solicitudes_postventa o|--o| pedidos_retorno_fisico : fk_retorno_postventa_32_restrict
+    sistema_usuarios o|--o{ pedidos_retorno_fisico : fk_retorno_registro_32_set_null
+    sistema_usuarios o|--o{ pedidos_retorno_fisico : fk_retorno_verificacion_32_set_null
+    pedidos_items ||--o{ pedidos_retorno_fisico_items : fk_retorno_item_pedido_32_restrict
+    pedidos_retorno_fisico ||--o{ pedidos_retorno_fisico_items : fk_retorno_item_retorno_32_restrict
+    productos_variantes ||--o{ pedidos_retorno_fisico_items : fk_retorno_item_variante_32_restrict
+    sistema_usuarios o|--o{ pedidos_retorno_fisico_recepciones : fk_retorno_recepcion_admin_32_set_null
+    pedidos_retorno_fisico_items ||--o{ pedidos_retorno_fisico_recepciones : fk_retorno_recepcion_item_32_restrict
+    sistema_usuarios ||--o| perfiles_corporales : fk_perfil_corporal_usuario_cascade
+    sistema_usuarios ||--o{ prendas_guardadas_clientes : fk_guardados_usuario_cascade
+    productos_variantes ||--o{ prendas_guardadas_clientes : fk_guardados_variante_cascade
+    categorias o|--o{ productos : fk_producto_categoria_set_null
+    productos ||--o{ productos_colores : fk_color_producto_cascade
+    productos_colores ||--o{ productos_imagenes : fk_imagen_color_producto_cascade
+    productos ||--o{ productos_imagenes : fk_producto_imagen_producto_cascade
+    productos_colores ||--o{ productos_variantes : fk_variante_color_producto_restrict
+    productos ||--o{ productos_variantes : fk_variante_producto_cascade
+    solicitudes_postventa ||--o| reembolsos_postventa : fk_reembolso_postventa_solicitud_restrict
+    sistema_modulos ||--o{ sistema_secciones : fk_seccion_modulo_cascade
+    sistema_roles ||--o{ sistema_usuarios : fk_usuario_sistema_rol_restrict
+    sistema_usuarios o|--o{ solicitudes_postventa : fk_postventa_admin_set_null
+    pedidos ||--o| solicitudes_postventa : fk_postventa_pedido_restrict
+    sistema_usuarios ||--o{ solicitudes_postventa : fk_postventa_usuario_restrict
+    solicitudes_postventa ||--o{ solicitudes_postventa_evidencias : fk_postventa_evidencia_solicitud_cascade
+    pedidos_items ||--o{ solicitudes_postventa_items : fk_postventa_item_pedido_restrict
+    solicitudes_postventa ||--o{ solicitudes_postventa_items : fk_postventa_item_solicitud_cascade
+    productos_variantes ||--o{ solicitudes_postventa_items : fk_postventa_item_variante_restrict
+    sistema_secciones ||--o{ usuarios_secciones : fk_usuarios_secciones_seccion_cascade
+    sistema_usuarios ||--o{ usuarios_secciones : fk_usuarios_secciones_usuario_cascade
+
+    %% 38 tablas observadas. Las etiquetas incluyen el nombre de la FK y un sufijo de ON DELETE.
+    %% historial_estados_pedidos.id_solicitud_postventa existe, pero no tiene FK en el esquema actual.

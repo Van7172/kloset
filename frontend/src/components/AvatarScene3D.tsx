@@ -52,7 +52,7 @@ class CanvasErrorBoundary extends Component<{ fallback: ReactNode; children: Rea
 }
 
 const botonBarra =
-  'min-h-[36px] cursor-pointer border border-rule bg-paper px-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] text-ink transition-colors hover:border-ink';
+  'min-h-10 cursor-pointer border border-rule bg-paper px-3 font-narrow text-xs font-semibold uppercase tracking-[0.08em] text-ink transition-colors hover:border-ink';
 
 export function AvatarScene3D({
   genero,
@@ -164,7 +164,7 @@ export function AvatarScene3D({
             {analisis.talla}
           </span>
           <span>
-            <span className="block font-narrow text-[10px] uppercase leading-none tracking-[0.12em] text-soft">
+            <span className="block font-narrow text-xs uppercase leading-none tracking-[0.12em] text-soft">
               Corte {corte}
             </span>
             <span className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold leading-none text-ink">
@@ -185,7 +185,7 @@ export function AvatarScene3D({
               type="button"
               aria-pressed={op.activo}
               onClick={() => setMostrarMapa(op.valor)}
-              className="min-h-[36px] cursor-pointer border-none px-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors"
+              className="min-h-10 cursor-pointer border-none px-3 font-narrow text-xs font-semibold uppercase tracking-[0.08em] transition-colors"
               style={{
                 background: op.activo ? 'var(--ink)' : 'transparent',
                 color: op.activo ? 'var(--paper)' : 'var(--ink)',
@@ -199,14 +199,14 @@ export function AvatarScene3D({
         {mostrarMapa ? (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border border-rule bg-paper/95 px-3 py-2">
             {ESTADOS.map((estado) => (
-              <span key={estado} className="flex items-center gap-1.5 font-narrow text-[11px] uppercase tracking-[0.08em] text-ink">
+              <span key={estado} className="flex items-center gap-1.5 font-narrow text-xs uppercase tracking-[0.08em] text-ink">
                 <span className="inline-block h-2.5 w-2.5" style={{ background: COLOR_ESTADO[estado] }} />
                 {ETIQUETA_ESTADO[estado]}
               </span>
             ))}
           </div>
         ) : (
-          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 font-narrow text-[11px] uppercase tracking-[0.12em] text-soft">
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 font-narrow text-xs uppercase tracking-[0.12em] text-soft">
             Arrastra para girar
           </div>
         )}

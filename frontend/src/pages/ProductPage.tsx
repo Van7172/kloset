@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, isAbortError, type ApiDetalle } from '../services/api';
 import { useAuth, useCartActions, useProfile, type ItemBolsa } from '../store/KlosetContext';
 import { TALLAS, money, tallaRecomendada, type Talla } from '../lib/fit';
 import { Marco } from '../components/Marco';
 import { Seo } from '../components/Seo';
+import { useToast } from '../components/ToastNotifications';
 
 export function ProductPage() {
   const { url = '' } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const colorSolicitado = Number(searchParams.get('color')) || null;
   const { usuario, setIntencion, sesionVersion } = useAuth();
   const { añadirABolsa } = useCartActions();
+  const { notify } = useToast();
   const { medidas, corte, tienePerfil } = useProfile();
 
   const [detalle, setDetalle] = useState<ApiDetalle | null>(null);
@@ -37,14 +41,25 @@ export function ProductPage() {
       .producto(url, { signal: controller.signal })
       .then((res) => {
         if (controller.signal.aborted) return;
-        if (res.status === 'success') { setDetalle(res); setIdColor(res.colores?.find((c) => res.variantes.some((v) => v.id_color === c.id_color && Number(v.stock_variante) > 0))?.id_color ?? null); }
+        if (res.status === 'success') {
+          setDetalle(res);
+          const colorInicial = res.colores?.find((color) =>
+            Number(color.id_color) === colorSolicitado
+            && res.variantes.some((variante) => Number(variante.id_color) === Number(color.id_color))
+          );
+          setIdColor(colorInicial?.id_color ?? res.colores?.find((color) =>
+            res.variantes.some((variante) =>
+              Number(variante.id_color) === Number(color.id_color) && Number(variante.stock_variante) > 0
+            )
+          )?.id_color ?? null);
+        }
         else setError(res.message || 'Producto no encontrado');
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted && !isAbortError(error)) setError('API no disponible');
       });
     return () => controller.abort();
-  }, [url]);
+  }, [url, colorSolicitado]);
 
   useEffect(() => {
     if (!usuario || !detalle?.producto) { setFavorito(false); return; }
@@ -77,15 +92,22 @@ export function ProductPage() {
   const p = detalle.producto;
   const precio = Number(p.precio_producto);
   const recomendada = tallaRecomendada(medidas, corte);
-  const colores = (detalle.colores ?? []).filter((c) => detalle.variantes.some((v) => Number(v.id_color) === Number(c.id_color) && Number(v.stock_variante) > 0));
+  const colores = (detalle.colores ?? []).filter((c) => detalle.variantes.some((v) => Number(v.id_color) === Number(c.id_color)));
   const colorActual = colores.find((c) => Number(c.id_color) === Number(idColor)) ?? colores[0];
+  const colorSolicitadoValido = colorSolicitado !== null
+    && colores.some((color) => Number(color.id_color) === colorSolicitado);
   const disponibles = detalle.variantes.filter((v) => Number(v.id_color) === Number(colorActual?.id_color) && Number(v.stock_variante) > 0);
   const tallasDisponibles = TALLAS.filter((t) => disponibles.some((v) => v.talla_variante === t));
-  const elegida = talla && tallasDisponibles.includes(talla) ? talla : tallasDisponibles.includes(recomendada) ? recomendada : tallasDisponibles[0];
+  const elegida = talla && tallasDisponibles.includes(talla)
+    ? talla
+    : colorSolicitadoValido
+      ? null
+      : tallasDisponibles.includes(recomendada) ? recomendada : tallasDisponibles[0];
   const cortesDisponibles = [...new Set(disponibles.filter((v) => v.talla_variante === elegida).map((v) => v.corte_variante))];
   const corteActual = corteElegido && cortesDisponibles.includes(corteElegido) ? corteElegido : cortesDisponibles.includes(corte) ? corte : cortesDisponibles[0];
   const variante = disponibles.find((v) => v.talla_variante === elegida && v.corte_variante === corteActual);
-  const imagenes = detalle.imagenes.filter((i) => Number(i.id_color) === Number(colorActual?.id_color));
+  const imagenesColor = detalle.imagenes.filter((i) => Number(i.id_color) === Number(colorActual?.id_color));
+  const imagenes = imagenesColor.length > 0 ? imagenesColor : detalle.imagenes;
   const stockDisponible = variante
     ? Number(variante.stock_variante)
     : disponibles.reduce((total, v) => total + Number(v.stock_variante), 0);
@@ -122,6 +144,7 @@ export function ProductPage() {
     const fallo = await añadirABolsa(item);
     setAñadiendo(false);
     if (fallo) return setErrorBolsa(fallo);
+    notify(`Agregada a tu bolsa: ${p.nombre_producto}.`, 'success');
   };
 
   const alternarFavorito = async () => {
@@ -200,7 +223,7 @@ export function ProductPage() {
           <div className="inline-block border-b-[3px] border-red pb-[5px] font-narrow text-xs uppercase tracking-[0.14em] text-ink">
             {p.nombre_categoria ?? 'Kloset'}
           </div>
-          <div className="mb-[10px] mt-4 flex items-start justify-between gap-3"><h2 className="font-display text-4xl font-normal leading-[1.06] tracking-[-0.025em]">{p.nombre_producto}</h2><button type="button" onClick={() => void alternarFavorito()} disabled={favoritoOcupado} aria-label={favorito ? 'Quitar de favoritos' : 'Guardar en favoritos'} title={favorito ? 'Quitar de favoritos' : 'Guardar en favoritos'} className="min-h-11 min-w-11 cursor-pointer border border-rule bg-transparent text-2xl text-red disabled:opacity-50">{favorito ? '♥' : '♡'}</button></div>
+          <div className="mb-[10px] mt-4 flex items-start justify-between gap-3"><h2 className="kl-type-page">{p.nombre_producto}</h2><button type="button" onClick={() => void alternarFavorito()} disabled={favoritoOcupado} aria-label={favorito ? 'Quitar de favoritos' : 'Guardar en favoritos'} title={favorito ? 'Quitar de favoritos' : 'Guardar en favoritos'} className="min-h-11 min-w-11 cursor-pointer border border-rule bg-transparent text-2xl text-red disabled:opacity-50">{favorito ? '♥' : '♡'}</button></div>
           <div className="mb-[18px] flex items-baseline gap-[14px]">
             <span className="font-display text-2xl">{money(precio)}</span>
             <span className="text-[13px] text-soft">{stockDisponible} {stockDisponible === 1 ? 'unidad disponible' : 'unidades disponibles'}</span>

@@ -1,14 +1,16 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useCart, useProfile, useTheme } from '../store/KlosetContext';
 import logo from '../assets/kloset-logo-transparente.png';
 
 const TABS = [
-  { key: 'catalogo', label: 'Catálogo', to: '/catalogo', rutas: ['/catalogo', '/producto'], soloMovil: false, ocultaConSesion: false, enBarra: true },
-  { key: 'cobertura', label: 'Cobertura', to: '/cobertura', rutas: ['/cobertura'], soloMovil: false, ocultaConSesion: false, enBarra: false },
-  { key: 'nosotros', label: 'Nosotros', to: '/nosotros', rutas: ['/nosotros'], soloMovil: false, ocultaConSesion: false, enBarra: false },
-  { key: 'contacto', label: 'Contáctanos', to: '/contacto', rutas: ['/contacto'], soloMovil: false, ocultaConSesion: false, enBarra: false },
-  { key: 'bolsa', label: 'Bolsa', to: '/bolsa', rutas: ['/bolsa'], soloMovil: true, ocultaConSesion: false, enBarra: true },
-  { key: 'cuenta', label: 'Cuenta', to: '/cuenta', rutas: ['/cuenta', '/pedidos', '/entrar'], soloMovil: true, ocultaConSesion: false, enBarra: true },
+  { key: 'catalogo', label: 'Catálogo', to: '/catalogo', rutas: ['/catalogo', '/producto'], soloMovil: false, ocultaConSesion: false },
+  { key: 'cobertura', label: 'Cobertura', to: '/cobertura', rutas: ['/cobertura'], soloMovil: false, ocultaConSesion: false },
+  { key: 'nosotros', label: 'Nosotros', to: '/nosotros', rutas: ['/nosotros'], soloMovil: false, ocultaConSesion: false },
+  { key: 'contacto', label: 'Contáctanos', to: '/contacto', rutas: ['/contacto'], soloMovil: false, ocultaConSesion: false },
+  { key: 'medidas', label: 'Ajuste de talla', to: '/medidas', rutas: ['/medidas', '/resultado', '/avatar'], soloMovil: true, ocultaConSesion: false },
+  { key: 'bolsa', label: 'Bolsa', to: '/bolsa', rutas: ['/bolsa'], soloMovil: true, ocultaConSesion: false },
+  { key: 'cuenta', label: 'Cuenta', to: '/cuenta', rutas: ['/cuenta', '/pedidos', '/entrar'], soloMovil: true, ocultaConSesion: false },
 ];
 
 const COLUMNAS_PIE = [
@@ -61,11 +63,51 @@ export function AppLayout() {
   const { tienePerfil } = useProfile();
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const botonMenuRef = useRef<HTMLButtonElement>(null);
+  const cerrarMenuRef = useRef<HTMLButtonElement>(null);
+  const panelMenuRef = useRef<HTMLElement>(null);
+  const cantidadBolsa = bolsa.reduce((total, producto) => total + producto.cantidad, 0);
   const oscuro = tema === 'dark';
   const esInicio = pathname === '/';
 
   const activa = (rutas: string[]) =>
     rutas.some((r) => (r === '/' ? pathname === '/' : pathname.startsWith(r)));
+
+  useEffect(() => {
+    if (!menuAbierto) return;
+
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const frame = window.requestAnimationFrame(() => cerrarMenuRef.current?.focus());
+    const manejarTeclado = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuAbierto(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const elementos = panelMenuRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])');
+      if (!elementos?.length) return;
+      const primero = elementos[0];
+      const ultimo = elementos[elementos.length - 1];
+      if (event.shiftKey && document.activeElement === primero) {
+        event.preventDefault();
+        ultimo.focus();
+      } else if (!event.shiftKey && document.activeElement === ultimo) {
+        event.preventDefault();
+        primero.focus();
+      }
+    };
+    window.addEventListener('keydown', manejarTeclado);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', manejarTeclado);
+      document.body.style.overflow = overflowAnterior;
+      botonMenuRef.current?.focus();
+    };
+  }, [menuAbierto]);
 
   return (
     <div className="flex min-h-screen flex-col bg-paper text-ink">
@@ -73,18 +115,32 @@ export function AppLayout() {
         <div
           className={
             esInicio
-              ? 'flex w-full items-center gap-[18px] px-[4%] py-[13px]'
-              : 'mx-auto flex max-w-[1320px] items-center gap-[18px] px-[18px] py-[13px]'
+              ? 'flex w-full items-center gap-2 px-3 py-2 sm:gap-[18px] lg:gap-3 xl:gap-[18px] sm:px-[4%] sm:py-[13px]'
+              : 'mx-auto flex max-w-[1320px] items-center gap-2 px-3 py-2 sm:gap-[18px] lg:gap-3 xl:gap-[18px] sm:px-[18px] sm:py-[13px]'
           }
         >
-          <Link to="/" className="flex select-none items-center">
+          <button
+            ref={botonMenuRef}
+            type="button"
+            onClick={() => setMenuAbierto(true)}
+            aria-label={menuAbierto ? 'Cerrar menú' : 'Abrir menú'}
+            aria-expanded={menuAbierto}
+            aria-controls="kl-mobile-menu"
+            className="flex h-[40px] w-[40px] shrink-0 cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-hover lg:hidden"
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+              <path d="M3 5.5h14M3 10h14M3 14.5h14" />
+            </svg>
+          </button>
+
+          <Link to="/" className="flex shrink-0 select-none items-center">
             <img
               src={logo}
               alt="Kloset"
               width={160}
               height={40}
               decoding="async"
-              className="h-10 w-auto"
+              className="h-8 w-auto sm:h-10"
               style={{ filter: oscuro ? 'brightness(0) invert(1)' : 'none' }}
             />
           </Link>
@@ -143,15 +199,15 @@ export function AppLayout() {
             onClick={() => navigate('/bolsa')}
             title="Tu bolsa"
             aria-label="Bolsa"
-            className="relative flex h-[42px] w-[42px] cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper"
+            className="relative hidden h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper lg:flex"
           >
             <svg width="17" height="18" viewBox="0 0 17 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
               <path d="M1.6 5.4h13.8L14.3 17H2.7L1.6 5.4Z" />
               <path d="M5.7 5.4V4a2.8 2.8 0 0 1 5.6 0v1.4" />
             </svg>
-            {bolsa.length > 0 && (
-              <span className="absolute -right-[6px] -top-[6px] flex h-[18px] min-w-[18px] items-center justify-center bg-red px-1 font-narrow text-[11px] font-semibold leading-none text-[#F2F2F0]">
-                {bolsa.reduce((total, item) => total + item.cantidad, 0)}
+            {cantidadBolsa > 0 && (
+              <span className="absolute -right-[6px] -top-[6px] flex h-[18px] min-w-[18px] items-center justify-center bg-red px-1 font-narrow text-xs font-semibold leading-none text-[#F2F2F0]">
+                {cantidadBolsa}
               </span>
             )}
           </button>
@@ -161,7 +217,7 @@ export function AppLayout() {
             onClick={() => navigate(usuario ? '/cuenta' : '/entrar')}
             title={usuario ? `Tu cuenta · ${usuario.nombre}` : 'Iniciar sesión'}
             aria-label={usuario ? 'Tu cuenta' : 'Iniciar sesión'}
-            className="relative flex h-[42px] w-[42px] cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper"
+            className="relative hidden h-[42px] w-[42px] shrink-0 cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-ink hover:text-paper lg:flex"
           >
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
               <circle cx="9" cy="6" r="3.3" />
@@ -207,19 +263,19 @@ export function AppLayout() {
               className="block h-[60px] w-[180px] object-contain"
               style={{ filter: 'brightness(0) invert(1)' }}
             />
-            <p className="mt-4 max-w-[26ch] text-[13px] leading-relaxed" style={{ color: 'var(--footer-muted)' }}>
+            <p className="mt-4 max-w-[26ch] kl-type-secondary" style={{ color: 'var(--footer-muted)' }}>
               Ropa deportiva medida sobre tu cuerpo, no sobre un maniquí estándar.
             </p>
           </div>
           <div className="grid flex-1 grid-cols-2 gap-[26px] md:grid-cols-3">
             {COLUMNAS_PIE.map((col) => (
               <div key={col.title}>
-                <div className="mb-3 border-b border-red pb-[9px] font-narrow text-[11.5px] uppercase tracking-[0.14em]" style={{ color: 'var(--footer-text)' }}>
+                <div className="mb-3 border-b border-red pb-[9px] kl-type-label uppercase tracking-[0.14em]" style={{ color: 'var(--footer-text)' }}>
                   {col.title}
                 </div>
                 {col.links.map((l) => (
                   <div key={l.label} className="py-[7px]">
-                    <Link to={l.to} className="text-[13.5px] hover:text-ink" style={{ color: 'var(--footer-muted)' }}>
+                    <Link to={l.to} className="kl-type-secondary hover:text-ink" style={{ color: 'var(--footer-muted)' }}>
                       {l.label}
                     </Link>
                   </div>
@@ -232,8 +288,8 @@ export function AppLayout() {
           <div
             className={
               esInicio
-                ? 'flex w-full flex-wrap items-center justify-between gap-3 px-[4%] py-4 font-narrow text-[11.5px] uppercase tracking-[0.1em]'
-                : 'mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-[18px] py-4 font-narrow text-[11.5px] uppercase tracking-[0.1em]'
+                ? 'flex w-full flex-wrap items-center justify-between gap-3 px-[4%] py-4 font-narrow text-xs uppercase tracking-[0.1em]'
+                : 'mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-3 px-[18px] py-4 font-narrow text-xs uppercase tracking-[0.1em]'
             }
             style={{ color: 'var(--footer-muted)' }}
           >
@@ -247,29 +303,68 @@ export function AppLayout() {
         </div>
       </footer>
 
-      <nav
-        className="sticky bottom-0 z-40 border-t border-ink backdrop-blur-md lg:hidden"
-        style={{ background: 'var(--header-bg)', paddingBottom: 'env(safe-area-inset-bottom)' }}
+      <div
+        className={`fixed inset-0 z-[70] transition-opacity duration-300 motion-reduce:duration-0 lg:hidden ${menuAbierto ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+        aria-hidden={!menuAbierto}
       >
-        <div className="grid grid-cols-4">
-          {TABS.filter((t) => t.enBarra).map((t) => {
-            const on = activa(t.rutas);
-            const destino = t.key === 'cuenta' ? (usuario ? '/cuenta' : '/entrar') : t.to;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => navigate(destino)}
-                className="flex min-h-[58px] cursor-pointer flex-col items-center justify-center gap-[7px] border-none bg-transparent font-narrow text-xs font-semibold uppercase tracking-[0.08em]"
-                style={{ color: on ? 'var(--ink)' : 'var(--soft)' }}
-              >
-                <span className="h-[3px] w-[26px]" style={{ background: on ? 'var(--red)' : 'transparent' }} />
-                {t.label}
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => setMenuAbierto(false)}
+          className="absolute inset-0 h-full w-full cursor-default border-none bg-black/45 p-0"
+        />
+        <aside
+          ref={panelMenuRef}
+          id="kl-mobile-menu"
+          role="dialog"
+          aria-modal={menuAbierto}
+          aria-labelledby="kl-mobile-menu-title"
+          aria-hidden={!menuAbierto}
+          inert={!menuAbierto}
+          className={`absolute inset-y-0 left-0 flex w-[min(88vw,360px)] flex-col overflow-y-auto border-r border-rule bg-paper pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-[8px_0_30px_rgba(0,0,0,0.16)] transition-transform duration-300 ease-out motion-reduce:duration-0 ${menuAbierto ? 'translate-x-0' : '-translate-x-full'}`}
+        >
+          <div className="flex min-h-[68px] items-center justify-between border-b border-rule px-5">
+            <h2 id="kl-mobile-menu-title" className="kl-type-section">Menú</h2>
+            <button
+              ref={cerrarMenuRef}
+              type="button"
+              onClick={() => setMenuAbierto(false)}
+              aria-label="Cerrar menú"
+              className="flex h-10 w-10 cursor-pointer items-center justify-center border border-ink bg-transparent text-ink hover:bg-hover"
+            >
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="m3 3 12 12M15 3 3 15" />
+              </svg>
+            </button>
+          </div>
+          <nav aria-label="Navegación principal" className="flex flex-col px-5 py-3">
+            {TABS.map((item) => {
+              const on = activa(item.rutas);
+              const destino = item.key === 'cuenta' ? (usuario ? '/cuenta' : '/entrar') : item.to;
+              const etiqueta = item.key === 'cuenta' && !usuario ? 'Iniciar sesión' : item.label;
+              return (
+                <Link
+                  key={item.key}
+                  to={destino}
+                  onClick={() => setMenuAbierto(false)}
+                  aria-current={on ? 'page' : undefined}
+                  className="flex min-h-[52px] items-center justify-between border-b border-rule font-narrow text-sm font-semibold uppercase tracking-[0.06em] transition-colors hover:text-red"
+                  style={{ color: on ? 'var(--red)' : 'var(--ink)' }}
+                >
+                  {etiqueta}
+                  {item.key === 'bolsa' && cantidadBolsa > 0 && (
+                    <span className="flex h-[21px] min-w-[21px] items-center justify-center bg-red px-1 font-sans text-xs font-semibold leading-none text-[#F2F2F0]">
+                      {cantidadBolsa}
+                    </span>
+                  )}
+                  {item.key !== 'bolsa' && <span aria-hidden="true" className="text-soft">→</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+      </div>
     </div>
   );
 }

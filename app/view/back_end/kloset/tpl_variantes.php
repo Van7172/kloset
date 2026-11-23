@@ -80,6 +80,7 @@
 
         <form id="form-variante">
             <input type="hidden" name="id" value="">
+            <input type="hidden" name="id_operacion_ajuste" value="<?= bin2hex(random_bytes(16)) ?>">
 
             <div class="kl-detail-section">
                 <div class="kl-form-error" id="form-variante-error" hidden></div>
