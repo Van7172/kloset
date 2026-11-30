@@ -1,16 +1,43 @@
-import { Seo } from '../components/Seo';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth, useProfile } from '../store/KlosetContext';
-import { RANGOS_MEDIDAS, type Medidas } from '../lib/fit';
+import { AvatarScene3D, type GeneroAvatar } from '../components/AvatarScene3D';
+import { Seo } from '../components/Seo';
+import { RANGOS_MEDIDAS, tallaRecomendada, type Medidas } from '../lib/fit';
+import { useAuth, useProfile, useTheme } from '../store/KlosetContext';
 
 export function MeasurePage() {
   const navigate = useNavigate();
   const { usuario } = useAuth();
-  const { medidas, guardarPerfil } = useProfile();
+  const { medidas, corte, guardarPerfil } = useProfile();
+  const { tema } = useTheme();
   const [valores, setValores] = useState<Medidas>(medidas);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+
+  const [genero, setGenero] = useState<GeneroAvatar>(() => {
+    try {
+      const guardado = localStorage.getItem('kloset-genero-avatar');
+      if (guardado === 'masculino' || guardado === 'femenino') return guardado;
+    } catch {
+      /* ignorar */
+    }
+    return 'masculino';
+  });
+
+  useEffect(() => {
+    setValores(medidas);
+  }, [medidas]);
+
+  const cambiarGenero = (nuevo: GeneroAvatar) => {
+    setGenero(nuevo);
+    try {
+      localStorage.setItem('kloset-genero-avatar', nuevo);
+    } catch {
+      /* ignorar */
+    }
+  };
+
+  const tallaSugerida = tallaRecomendada(valores, corte);
 
   const guardar = async () => {
     setError('');
@@ -65,10 +92,16 @@ export function MeasurePage() {
           </div>
         </section>
 
-        <aside className="min-w-0 pt-2 lg:pt-[70px]">
-          <div className="flex min-h-[320px] items-center justify-center border border-rule bg-surface p-6 text-center text-sm text-soft">
-            Guarda tus medidas para probarlas en el probador 3D.
-          </div>
+        <aside className="min-w-0 pt-2 lg:sticky lg:top-[82px] lg:pt-[26px]">
+          <AvatarScene3D
+            genero={genero}
+            onChangeGenero={cambiarGenero}
+            medidas={valores}
+            corte={corte}
+            tallaSugerida={tallaSugerida}
+            soloManiqui
+            tema={tema}
+          />
         </aside>
       </div>
 

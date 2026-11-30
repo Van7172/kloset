@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, isAbortError, type ApiProducto } from '../services/api';
 import { useProfile } from '../store/KlosetContext';
@@ -9,13 +9,75 @@ import { HomeScrollShowcase } from '../components/HomeScrollShowcase';
 
 const ASSETS = (window as Window & { __KLOSET_ASSETS__?: string }).__KLOSET_ASSETS__ ?? '';
 const categorias = [
-  { nombre: 'Camisetas', imagen: ASSETS + '/imagenes/camisetas.webp' },
-  { nombre: 'Mallas', imagen: ASSETS + '/imagenes/mallas.webp' },
-  { nombre: 'Shorts', imagen: ASSETS + '/imagenes/shorts.webp' },
-  { nombre: 'Capas', imagen: ASSETS + '/imagenes/capas.webp' },
-  { nombre: 'Tops', imagen: ASSETS + '/imagenes/tops.webp' },
-  { nombre: 'Pantalones', imagen: ASSETS + '/imagenes/pantalones.webp' },
+  { nombre: 'Polos', detalle: 'Tejido piqué y caída estructurada', imagen: ASSETS + '/imagenes/polos.webp' },
+  { nombre: 'Camisetas', detalle: 'Secado rápido y máxima ligereza', imagen: ASSETS + '/imagenes/camisetas.webp' },
+  { nombre: 'Shorts', detalle: 'Libertad total en cada zancada', imagen: ASSETS + '/imagenes/shorts.webp' },
+  { nombre: 'Pantalones', detalle: 'Joggers técnicos y corte urbano', imagen: ASSETS + '/imagenes/pantalones.webp' },
+  { nombre: 'Casacas', detalle: 'Protección térmica y cortavientos', imagen: ASSETS + '/imagenes/casacas.webp' },
 ];
+
+function CarruselCategorias3D({ onSelect }: { onSelect: (nombre: string) => void }) {
+  const total = categorias.length;
+  const [activo, setActivo] = useState(0);
+  const [pausado, setPausado] = useState(false);
+
+  useEffect(() => {
+    if (pausado) return;
+    const timer = window.setInterval(() => {
+      setActivo((prev) => (prev + 1) % total);
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [pausado, total]);
+
+  return (
+    <div
+      className="home-carousel3d"
+      onMouseEnter={() => setPausado(true)}
+      onMouseLeave={() => setPausado(false)}
+    >
+      <div className="home-carousel3d-stage" role="region" aria-label="Carrusel 3D de categorías Kloset">
+        {categorias.map((item, idx) => {
+          let offset = idx - activo;
+          if (offset > Math.floor(total / 2)) offset -= total;
+          if (offset < -Math.floor(total / 2)) offset += total;
+
+          const esCentro = offset === 0;
+          const abs = Math.abs(offset);
+
+          return (
+            <button
+              key={item.nombre}
+              type="button"
+              data-offset={offset}
+              aria-current={esCentro ? 'true' : undefined}
+              onClick={() => {
+                if (esCentro) onSelect(item.nombre);
+                else setActivo(idx);
+              }}
+              className={`home-carousel3d-card ${esCentro ? 'is-center' : ''}`}
+              style={{
+                '--offset': offset,
+                '--abs-offset': abs,
+                zIndex: 30 - abs * 10,
+              } as CSSProperties}
+            >
+              <span className="home-carousel3d-photo">
+                <img src={item.imagen} alt={item.nombre} loading="lazy" />
+              </span>
+              <span className="home-carousel3d-meta">
+                <span>
+                  <strong>{item.nombre}</strong>
+                  <em className="home-carousel3d-sub">{item.detalle}</em>
+                </span>
+                <small>{esCentro ? 'Ver más →' : ''}</small>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function Icono({ nombre }: { nombre: 'escudo' | 'cambio' | 'ajuste' | 'soporte' | 'reloj' | 'envio' }) {
   const trazos = {
@@ -84,16 +146,26 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
   const paginas = Math.max(1, Math.ceil(mostrados.length / productosPorPagina));
   const paginaVisible = Math.min(pagina, paginas);
   const productosVisibles = mostrados.slice((paginaVisible - 1) * productosPorPagina, paginaVisible * productosPorPagina);
+  const nombresCategorias = useMemo(() => {
+    const base = categorias.map((c) => c.nombre);
+    for (const p of productos) {
+      if (p.nombre_categoria && !base.includes(p.nombre_categoria)) {
+        base.push(p.nombre_categoria);
+      }
+    }
+    return base;
+  }, [productos]);
+
   useEffect(() => {
     if (irAlCatalogo) document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
   }, [irAlCatalogo]);
 
   useEffect(() => {
-    const categoriasValidas = ['Todo', ...categorias.map((item) => item.nombre)];
+    const categoriasValidas = ['Todo', ...nombresCategorias];
     setCat(categoriasValidas.includes(categoriaUrl) ? categoriaUrl : 'Todo');
     setQ('');
     setPagina(1);
-  }, [categoriaUrl]);
+  }, [categoriaUrl, nombresCategorias]);
 
   useEffect(() => {
     setPagina(1);
@@ -125,7 +197,7 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
           <div className="mb-6 border-b border-rule pb-5">
             <h3 className="mb-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.12em] text-soft">Categoría</h3>
             <div className="space-y-1">
-              {['Todo', ...categorias.map((c) => c.nombre)].map((nombre) => <button key={nombre} type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${cat === nombre ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => setCat(nombre)}><span className="mr-2 text-soft">{cat === nombre ? '●' : '○'}</span>{nombre}</button>)}
+              {['Todo', ...nombresCategorias].map((nombre) => <button key={nombre} type="button" className={`block w-full cursor-pointer border-none bg-transparent py-1 text-left text-sm ${cat === nombre ? 'font-semibold text-ink' : 'text-body'}`} onClick={() => setCat(nombre)}><span className="mr-2 text-soft">{cat === nombre ? '●' : '○'}</span>{nombre}</button>)}
             </div>
           </div>
           <div className="mb-6 border-b border-rule pb-5">
@@ -184,12 +256,7 @@ export function CatalogPage({ irAlCatalogo = false }: { irAlCatalogo?: boolean }
         <div><p className="home-eyebrow">NUESTRO CATÁLOGO</p><h2 id="categorias-title">Encuentra tu próximo look</h2><p>Explora prendas que se adaptan a tu estilo y a tus metas.</p></div>
         <Link to="/catalogo" className="home-text-link">Ver catálogo completo <span aria-hidden="true">→</span></Link>
       </div>
-      <div className="home-category-grid">
-        {categorias.map((item) => <button key={item.nombre} type="button" className="home-category" onClick={() => elegirCategoria(item.nombre)}>
-          <span className="home-category-photo"><img src={item.imagen} alt="" loading="lazy" /></span>
-          <strong>{item.nombre}</strong><small>Ver más <span aria-hidden="true">→</span></small>
-        </button>)}
-      </div>
+      <CarruselCategorias3D onSelect={elegirCategoria} />
     </section>
 
     <section className="home-service" aria-label="Cobertura y contacto">

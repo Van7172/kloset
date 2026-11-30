@@ -11,6 +11,7 @@ export type ApiProducto = {
   nombre_categoria: string | null;
   url_categoria: string | null;
   url_imagen: string | null;
+  cortes_disponibles?: string | null;
 };
 
 export type ApiImagen = {

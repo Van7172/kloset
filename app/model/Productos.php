@@ -240,7 +240,9 @@ class Productos
 			"SELECT p.id_producto, p.nombre_producto, p.url_producto, p.descripcion_producto,
 			        p.precio_producto, c.nombre_categoria, c.url_categoria,
 			        (SELECT i.url_imagen FROM productos_imagenes i
-			          WHERE i.id_producto = p.id_producto ORDER BY i.principal_imagen DESC,i.orden_imagen,i.id_imagen LIMIT 1) AS url_imagen
+			          WHERE i.id_producto = p.id_producto ORDER BY i.principal_imagen DESC,i.orden_imagen,i.id_imagen LIMIT 1) AS url_imagen,
+			        (SELECT GROUP_CONCAT(DISTINCT v.corte_variante) FROM productos_variantes v
+			          WHERE v.id_producto = p.id_producto AND v.stock_variante > 0 AND v.corte_variante <> 'No aplica') AS cortes_disponibles
 			 FROM productos p
 			 LEFT JOIN categorias c ON c.id_categoria = p.id_categoria
 			 WHERE p.estado_producto = 'activo'

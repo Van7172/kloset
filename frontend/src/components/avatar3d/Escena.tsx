@@ -21,12 +21,13 @@ export type Vista = { azimut: number; zoom: number };
 export type EscenaProps = {
   genero: GeneroAvatar;
   medidas: Medidas;
-  corte: Corte;
-  analisis: AnalisisAjuste;
-  deltaTalla: number;
-  categoria: CategoriaPrenda3D;
-  colorHex: string;
-  mostrarMapa: boolean;
+  corte?: Corte;
+  analisis?: AnalisisAjuste;
+  deltaTalla?: number;
+  categoria?: CategoriaPrenda3D;
+  colorHex?: string;
+  mostrarMapa?: boolean;
+  soloManiqui?: boolean;
   tema: 'light' | 'dark';
   vista: RefObject<Vista>;
 };
@@ -193,12 +194,13 @@ function Etiquetas({
 export function Escena({
   genero,
   medidas,
-  corte,
+  corte = 'Regular',
   analisis,
-  deltaTalla,
-  categoria,
-  colorHex,
-  mostrarMapa,
+  deltaTalla = 0,
+  categoria = 'camisetas',
+  colorHex = '#232529',
+  mostrarMapa = false,
+  soloManiqui = false,
   tema,
   vista,
 }: EscenaProps) {
@@ -210,10 +212,12 @@ export function Escena({
   useEffect(() => () => liberarCuerpo(modelo), [modelo]);
 
   const prenda = useMemo(
-    () => construirPrenda(modelo, analisis, categoria, corte, deltaTalla),
-    [modelo, analisis, categoria, corte, deltaTalla],
+    () => (soloManiqui || !analisis ? null : construirPrenda(modelo, analisis, categoria, corte, deltaTalla)),
+    [soloManiqui, modelo, analisis, categoria, corte, deltaTalla],
   );
-  useEffect(() => () => liberarPrenda(prenda), [prenda]);
+  useEffect(() => () => {
+    if (prenda) liberarPrenda(prenda);
+  }, [prenda]);
 
   const texturaTela = useMemo(() => crearTexturaTela(), []);
   useEffect(() => () => texturaTela.dispose(), [texturaTela]);
@@ -240,11 +244,12 @@ export function Escena({
   const oscuro = tema === 'dark';
   const hsl = { h: 0, s: 0, l: 0 };
   new THREE.Color(colorHex).getHSL(hsl);
-  const prendaClara = !mostrarMapa && hsl.l > 0.6;
+  const prendaClara = !soloManiqui && !mostrarMapa && hsl.l > 0.6;
+  const focoY = prenda ? prenda.centroY : modelo.H * 0.54;
 
   return (
     <>
-      <Camara vista={vista} H={modelo.H} focoY={prenda.centroY} lateral={mostrarMapa ? 0.14 : 0} />
+      <Camara vista={vista} H={modelo.H} focoY={focoY} lateral={!soloManiqui && mostrarMapa ? 0.14 : 0} />
 
       <hemisphereLight args={[oscuro ? '#f3efe8' : '#ffffff', oscuro ? '#3a3935' : '#b9b4aa', oscuro ? 0.95 : 1.15]} />
       <directionalLight
@@ -267,18 +272,22 @@ export function Escena({
 
       <Maniqui modelo={modelo} tema={tema} prendaClara={prendaClara} />
 
-      <mesh geometry={prenda.cuerpo} material={tela} castShadow receiveShadow />
-      {prenda.manga &&
-        ([1, -1] as const).map((lado) => (
-          <group key={lado} position={[lado * h.x, h.y, h.z]} rotation={[0, 0, lado * h.angulo]}>
-            <mesh geometry={prenda.manga!} material={tela} castShadow receiveShadow />
-          </group>
-        ))}
-      {prenda.perneras?.map((geo, i) => (
-        <mesh key={i} geometry={geo} material={tela} castShadow receiveShadow />
-      ))}
+      {prenda && (
+        <>
+          <mesh geometry={prenda.cuerpo} material={tela} castShadow receiveShadow />
+          {prenda.manga &&
+            ([1, -1] as const).map((lado) => (
+              <group key={lado} position={[lado * h.x, h.y, h.z]} rotation={[0, 0, lado * h.angulo]}>
+                <mesh geometry={prenda.manga!} material={tela} castShadow receiveShadow />
+              </group>
+            ))}
+          {prenda.perneras?.map((geo, i) => (
+            <mesh key={i} geometry={geo} material={tela} castShadow receiveShadow />
+          ))}
 
-      {mostrarMapa && <Etiquetas etiquetas={prenda.etiquetas} analisis={analisis} modelo={modelo} />}
+          {mostrarMapa && analisis && <Etiquetas etiquetas={prenda.etiquetas} analisis={analisis} modelo={modelo} />}
+        </>
+      )}
 
       {/* Peana y sombra de contacto */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]}>

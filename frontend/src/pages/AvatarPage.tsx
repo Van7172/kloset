@@ -16,12 +16,43 @@ import {
   formatoHolgura,
   money,
   porQueEstaTalla,
+  recomendarCorte,
   tallaRecomendada,
+  type Corte,
   type Medidas,
   type Talla,
 } from '../lib/fit';
 import { api, isAbortError, type ApiDetalle, type ApiProducto } from '../services/api';
 import { useAuth, useCartActions, useProfile, useTheme, type ItemBolsa } from '../store/KlosetContext';
+
+function afinidadProductoConCorte(item: ApiProducto, corteObjetivo: Corte): number {
+  const texto = `${item.nombre_producto} ${item.descripcion_producto ?? ''} ${item.nombre_categoria ?? ''}`.toLowerCase();
+  const cortes = item.cortes_disponibles ? item.cortes_disponibles.split(',').map((c) => c.trim()) : [];
+
+  // Si la base de datos reporta cortes disponibles y no incluye el corte objetivo, lo descartamos
+  if (cortes.length > 0 && !cortes.includes(corteObjetivo)) return -1;
+
+  let puntos = 10;
+  // Si el producto es exclusivo o específico de ese corte, máxima prioridad
+  if (cortes.length === 1 && cortes[0] === corteObjetivo) puntos += 40;
+
+  if (corteObjetivo === 'Slim') {
+    if (texto.includes('malla') || texto.includes('compresión') || texto.includes('top')) puntos += 25;
+    if (texto.includes('tempo') || texto.includes('aero') || texto.includes('dry') || texto.includes('split')) puntos += 18;
+    if (texto.includes('oversize') || texto.includes('amplio') || texto.includes('hombro caído')) puntos -= 15;
+  } else if (corteObjetivo === 'Oversize') {
+    if (texto.includes('oversize') || texto.includes('shell') || texto.includes('sudadera') || texto.includes('loop')) puntos += 28;
+    if (texto.includes('amplio') || texto.includes('hombro caído') || texto.includes('suelta') || texto.includes('capa')) puntos += 18;
+    if (texto.includes('malla') || texto.includes('compresión')) puntos -= 15;
+  } else {
+    // Regular
+    if (texto.includes('recto') || texto.includes('draft') || texto.includes('cadence') || texto.includes('jog')) puntos += 24;
+    if (texto.includes('tempo') || texto.includes('short') || texto.includes('cortaviento') || texto.includes('pantalón')) puntos += 16;
+    if (texto.includes('oversize')) puntos -= 10;
+  }
+
+  return puntos;
+}
 
 export function AvatarPage() {
   const navigate = useNavigate();
@@ -200,6 +231,20 @@ export function AvatarPage() {
     () => analizarAjuste({ h, chest, waist, hip }, tallaElegida, corte, tipo),
     [h, chest, waist, hip, tallaElegida, corte, tipo],
   );
+  const recomendacionCorte = useMemo(
+    () => recomendarCorte({ h, chest, waist, hip }, tipo),
+    [h, chest, waist, hip, tipo],
+  );
+  const productosRecomendadosPorCorte = useMemo(() => {
+    const corteMeta = recomendacionCorte.corte;
+    return catalogo
+      .filter((item) => item.url_producto !== slugActivo)
+      .map((item) => ({ item, puntaje: afinidadProductoConCorte(item, corteMeta) }))
+      .filter((entrada) => entrada.puntaje >= 0)
+      .sort((a, b) => b.puntaje - a.puntaje)
+      .slice(0, 3)
+      .map((entrada) => entrada.item);
+  }, [catalogo, slugActivo, recomendacionCorte.corte]);
   const veredictoPorTalla = TALLAS.map((t) => analizarAjuste(medidasPrueba, t, corte, tipo).veredicto);
 
   const seleccionarProducto = (nuevoSlug: string) => {
@@ -475,29 +520,125 @@ export function AvatarPage() {
             )}
           </div>
 
-          {/* 2. Corte, color y silueta */}
+          {/* 2. Corte, recomendación de corte + prendas sugeridas, color y silueta */}
           <div className="mt-5 border border-rule bg-paper p-5">
             <div className="mb-5">
-              <div className={`mb-2 ${etiquetaCampo}`}>Corte</div>
+              <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                <span className={etiquetaCampo}>Corte</span>
+                <span className="text-xs text-body">
+                  Mejor corte para tus medidas:{' '}
+                  {corte === recomendacionCorte.corte ? (
+                    <strong className="font-semibold text-red">{recomendacionCorte.corte} (activo)</strong>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCorte(recomendacionCorte.corte)}
+                      className="cursor-pointer border-none bg-transparent p-0 font-semibold text-red underline"
+                    >
+                      Aplicar {recomendacionCorte.corte}
+                    </button>
+                  )}
+                </span>
+              </div>
+
               <div className="grid grid-cols-3 border border-ink">
-                {CORTES.map((c, i) => (
-                  <button
-                    key={c}
-                    type="button"
-                    aria-pressed={corte === c}
-                    onClick={() => setCorte(c)}
-                    className="min-h-[44px] cursor-pointer border-none font-narrow text-xs font-semibold uppercase tracking-[0.08em] transition-colors"
-                    style={{
-                      background: corte === c ? 'var(--ink)' : 'transparent',
-                      color: corte === c ? 'var(--paper)' : 'var(--ink)',
-                      borderRight: i < CORTES.length - 1 ? '1px solid var(--ink)' : 'none',
-                    }}
-                  >
-                    {c}
-                  </button>
-                ))}
+                {CORTES.map((c, i) => {
+                  const activo = corte === c;
+                  const esRecomendado = recomendacionCorte.corte === c;
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      aria-pressed={activo}
+                      onClick={() => setCorte(c)}
+                      className="flex min-h-[54px] cursor-pointer flex-col items-center justify-center gap-0.5 border-none px-2 transition-colors"
+                      style={{
+                        background: activo ? 'var(--ink)' : 'transparent',
+                        color: activo ? 'var(--paper)' : 'var(--ink)',
+                        borderRight: i < CORTES.length - 1 ? '1px solid var(--ink)' : 'none',
+                      }}
+                    >
+                      <span className="font-narrow text-xs font-semibold uppercase tracking-[0.08em]">{c}</span>
+                      {esRecomendado && (
+                        <span
+                          className="font-narrow text-[9.5px] font-semibold uppercase tracking-[0.06em]"
+                          style={{ color: activo ? '#ff7b78' : 'var(--red)' }}
+                        >
+                          ★ Sugerido para ti
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-2.5 text-xs leading-relaxed text-body">{COPY_CORTE[corte]}</p>
+
+              {/* Explicación personalizada del corte recomendado según medidas */}
+              <div className="mt-3 border-l-[3px] border-red bg-surface px-3.5 py-2.5">
+                <div className="font-narrow text-[10.5px] font-semibold uppercase tracking-[0.1em] text-red">
+                  Por qué te recomendamos el corte {recomendacionCorte.corte}
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-ink">{recomendacionCorte.razon}</p>
+              </div>
+
+              {/* Prendas de Kloset recomendadas para ese corte */}
+              {productosRecomendadosPorCorte.length > 0 && (
+                <div className="mt-4 border-t border-rule pt-3.5">
+                  <div className="mb-2.5 flex items-baseline justify-between gap-2">
+                    <span className="font-narrow text-[11px] font-semibold uppercase tracking-[0.1em] text-ink">
+                      Prendas Kloset ideales en corte {recomendacionCorte.corte}
+                    </span>
+                    <span className="font-narrow text-[10.5px] uppercase tracking-[0.08em] text-soft">
+                      Clic para probar en 3D
+                    </span>
+                  </div>
+                  <div className="grid gap-2.5 sm:grid-cols-3">
+                    {productosRecomendadosPorCorte.map((item) => {
+                      const catItem = detectarCategoria3D(item.nombre_categoria, item.nombre_producto);
+                      const tipoItem = tipoDeCategoria(catItem);
+                      const tallaItem = tallaRecomendada(medidasPrueba, recomendacionCorte.corte, tipoItem);
+                      return (
+                        <button
+                          key={item.id_producto}
+                          type="button"
+                          onClick={() => {
+                            setCorte(recomendacionCorte.corte);
+                            seleccionarProducto(item.url_producto);
+                          }}
+                          className="group flex cursor-pointer items-center gap-2.5 border border-rule bg-surface p-2 text-left transition-colors hover:border-ink sm:flex-col sm:items-stretch"
+                        >
+                          {item.url_imagen ? (
+                            <img
+                              src={item.url_imagen}
+                              alt={item.nombre_producto}
+                              width={64}
+                              height={80}
+                              loading="lazy"
+                              className="h-16 w-14 shrink-0 border border-rule object-cover sm:h-28 sm:w-full"
+                            />
+                          ) : (
+                            <div className="kl-stripes h-16 w-14 shrink-0 border border-rule sm:h-28 sm:w-full" />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-narrow text-[10px] uppercase tracking-[0.1em] text-soft">
+                              {item.nombre_categoria ?? 'Kloset'}
+                            </div>
+                            <div className="truncate font-display text-sm text-ink group-hover:text-red">
+                              {item.nombre_producto}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center justify-between gap-1 font-narrow text-[10.5px] uppercase tracking-[0.06em]">
+                              <span className="text-red">
+                                {recomendacionCorte.corte} · {tallaItem}
+                              </span>
+                              <span className="font-semibold text-ink">{money(Number(item.precio_producto))}</span>
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             {listaColores.length > 0 && (

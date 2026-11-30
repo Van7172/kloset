@@ -18,15 +18,19 @@ export type { GeneroAvatar } from './avatar3d/cuerpo';
 
 export type AvatarScene3DProps = {
   genero: GeneroAvatar;
+  onChangeGenero?: (genero: GeneroAvatar) => void;
   medidas: Medidas;
-  corte: Corte;
+  corte?: Corte;
   /** Ajuste de la talla que se está probando (de `analizarAjuste`). */
-  analisis: AnalisisAjuste;
+  analisis?: AnalisisAjuste;
   /** Tallas de diferencia respecto a la recomendada. */
-  deltaTalla: number;
-  categoria: CategoriaPrenda3D;
-  nombreProducto: string;
-  colorNombre: string;
+  deltaTalla?: number;
+  categoria?: CategoriaPrenda3D;
+  nombreProducto?: string;
+  colorNombre?: string;
+  /** Muestra únicamente el maniquí anatómico sin prenda (para /medidas). */
+  soloManiqui?: boolean;
+  tallaSugerida?: string;
   tema: 'light' | 'dark';
 };
 
@@ -56,13 +60,16 @@ const botonBarra =
 
 export function AvatarScene3D({
   genero,
+  onChangeGenero,
   medidas,
-  corte,
+  corte = 'Regular',
   analisis,
-  deltaTalla,
-  categoria,
-  nombreProducto,
-  colorNombre,
+  deltaTalla = 0,
+  categoria = 'camisetas',
+  nombreProducto = 'Maniquí corporal',
+  colorNombre = 'Original',
+  soloManiqui = false,
+  tallaSugerida,
   tema,
 }: AvatarScene3DProps) {
   const vista = useRef<Vista>({ ...VISTA_INICIAL });
@@ -70,7 +77,8 @@ export function AvatarScene3D({
   const [arrastrando, setArrastrando] = useState(false);
   const [mostrarMapa, setMostrarMapa] = useState(false);
 
-  const veredicto = analisis.veredicto;
+  const veredicto = analisis?.veredicto ?? 'ideal';
+  const tallaMostrada = analisis?.talla ?? tallaSugerida ?? 'M';
   const colorHex = useMemo(() => resolverColorPrendaHex(colorNombre, categoria), [colorNombre, categoria]);
 
   const mover = (cambio: Partial<Vista>) => {
@@ -90,7 +98,9 @@ export function AvatarScene3D({
     <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
       <p className="font-narrow text-xs uppercase tracking-[0.12em] text-soft">Vista 3D no disponible en este dispositivo</p>
       <p className="mt-2 text-sm text-body">
-        {nombreProducto} · Talla {analisis.talla} · {ETIQUETA_ESTADO[veredicto]}
+        {soloManiqui
+          ? `Maniquí ${genero} · ${medidas.h} cm · Talla ${tallaMostrada}`
+          : `${nombreProducto} · Talla ${tallaMostrada} · ${ETIQUETA_ESTADO[veredicto]}`}
       </p>
     </div>
   );
@@ -100,7 +110,11 @@ export function AvatarScene3D({
       <div
         role="application"
         tabIndex={0}
-        aria-label={`Maniquí 3D ${genero} de ${medidas.h} cm con ${nombreProducto} en talla ${analisis.talla}, corte ${corte}. Usa las flechas para girar y más o menos para acercar.`}
+        aria-label={
+          soloManiqui
+            ? `Maniquí 3D ${genero} de ${medidas.h} cm sin prenda. Usa las flechas para girar y más o menos para acercar.`
+            : `Maniquí 3D ${genero} de ${medidas.h} cm con ${nombreProducto} en talla ${tallaMostrada}, corte ${corte}. Usa las flechas para girar y más o menos para acercar.`
+        }
         onPointerDown={(e) => {
           if ((e.target as HTMLElement).closest('button')) return;
           arrastre.current = { x: e.clientX, azimut: vista.current.azimut };
@@ -127,7 +141,9 @@ export function AvatarScene3D({
           else return;
           e.preventDefault();
         }}
-        className="relative h-[min(74vh,660px)] min-h-[440px] w-full select-none overflow-hidden border border-rule outline-none focus-visible:border-ink"
+        className={`relative w-full select-none overflow-hidden border border-rule outline-none focus-visible:border-ink ${
+          soloManiqui ? 'h-[min(64vh,520px)] min-h-[400px]' : 'h-[min(74vh,660px)] min-h-[440px]'
+        }`}
         style={{
           cursor: arrastrando ? 'grabbing' : 'grab',
           touchAction: 'pan-y',
@@ -152,51 +168,85 @@ export function AvatarScene3D({
               categoria={categoria}
               colorHex={colorHex}
               mostrarMapa={mostrarMapa}
+              soloManiqui={soloManiqui}
               tema={tema}
               vista={vista}
             />
           </Canvas>
         </CanvasErrorBoundary>
 
-        {/* Talla y veredicto */}
+        {/* Talla y veredicto / resumen corporal */}
         <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2.5 border border-rule bg-paper/95 py-1.5 pl-2 pr-3">
           <span className="flex h-9 min-w-9 items-center justify-center bg-ink px-1.5 font-display text-lg text-paper">
-            {analisis.talla}
+            {tallaMostrada}
           </span>
           <span>
             <span className="block font-narrow text-[10px] uppercase leading-none tracking-[0.12em] text-soft">
-              Corte {corte}
+              {soloManiqui ? `Talla sugerida · ${corte}` : `Corte ${corte}`}
             </span>
             <span className="mt-1 flex items-center gap-1.5 text-[13px] font-semibold leading-none text-ink">
-              <span className="inline-block h-2 w-2 rounded-full" style={{ background: COLOR_ESTADO[veredicto] }} />
-              {veredicto === 'ideal' ? 'Ajuste ideal' : ETIQUETA_ESTADO[veredicto]}
+              {soloManiqui ? (
+                <span>
+                  {medidas.h} cm · {medidas.chest}/{medidas.waist}/{medidas.hip}
+                </span>
+              ) : (
+                <>
+                  <span className="inline-block h-2 w-2 rounded-full" style={{ background: COLOR_ESTADO[veredicto] }} />
+                  {veredicto === 'ideal' ? 'Ajuste ideal' : ETIQUETA_ESTADO[veredicto]}
+                </>
+              )}
             </span>
           </span>
         </div>
 
-        {/* Prenda / mapa de ajuste */}
-        <div className="absolute right-3 top-3 z-10 inline-flex border border-ink bg-paper">
-          {[
-            { activo: !mostrarMapa, texto: 'Prenda', valor: false },
-            { activo: mostrarMapa, texto: 'Mapa de ajuste', valor: true },
-          ].map((op) => (
-            <button
-              key={op.texto}
-              type="button"
-              aria-pressed={op.activo}
-              onClick={() => setMostrarMapa(op.valor)}
-              className="min-h-[36px] cursor-pointer border-none px-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors"
-              style={{
-                background: op.activo ? 'var(--ink)' : 'transparent',
-                color: op.activo ? 'var(--paper)' : 'var(--ink)',
-              }}
-            >
-              {op.texto}
-            </button>
-          ))}
-        </div>
+        {/* Selector superior derecho: Silueta (Hombre/Mujer) en modo soloManiqui, o Prenda/Mapa en modo probador */}
+        {soloManiqui ? (
+          onChangeGenero && (
+            <div className="absolute right-3 top-3 z-10 inline-flex border border-ink bg-paper">
+              {(['masculino', 'femenino'] as const).map((g) => {
+                const activo = genero === g;
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={activo}
+                    onClick={() => onChangeGenero(g)}
+                    className="min-h-[36px] cursor-pointer border-none px-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors"
+                    style={{
+                      background: activo ? 'var(--ink)' : 'transparent',
+                      color: activo ? 'var(--paper)' : 'var(--ink)',
+                    }}
+                  >
+                    {g === 'masculino' ? 'Hombre' : 'Mujer'}
+                  </button>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          <div className="absolute right-3 top-3 z-10 inline-flex border border-ink bg-paper">
+            {[
+              { activo: !mostrarMapa, texto: 'Prenda', valor: false },
+              { activo: mostrarMapa, texto: 'Mapa de ajuste', valor: true },
+            ].map((op) => (
+              <button
+                key={op.texto}
+                type="button"
+                aria-pressed={op.activo}
+                onClick={() => setMostrarMapa(op.valor)}
+                className="min-h-[36px] cursor-pointer border-none px-3 font-narrow text-[11px] font-semibold uppercase tracking-[0.08em] transition-colors"
+                style={{
+                  background: op.activo ? 'var(--ink)' : 'transparent',
+                  color: op.activo ? 'var(--paper)' : 'var(--ink)',
+                }}
+              >
+                {op.texto}
+              </button>
+            ))}
+          </div>
+        )}
 
-        {mostrarMapa ? (
+        {!soloManiqui && mostrarMapa ? (
           <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border border-rule bg-paper/95 px-3 py-2">
             {ESTADOS.map((estado) => (
               <span key={estado} className="flex items-center gap-1.5 font-narrow text-[11px] uppercase tracking-[0.08em] text-ink">
@@ -225,7 +275,7 @@ export function AvatarScene3D({
           <button type="button" onClick={() => zoom(0.8)} aria-label="Alejar" className={`${botonBarra} min-w-[38px] text-sm`}>
             −
           </button>
-          <button type="button" onClick={() => zoom(1.25)} aria-label="Acercar a la prenda" className={`${botonBarra} min-w-[38px] text-sm`}>
+          <button type="button" onClick={() => zoom(1.25)} aria-label={soloManiqui ? 'Acercar al maniquí' : 'Acercar a la prenda'} className={`${botonBarra} min-w-[38px] text-sm`}>
             +
           </button>
           <button type="button" onClick={() => mover({ ...VISTA_INICIAL })} className={botonBarra}>

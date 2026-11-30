@@ -277,3 +277,86 @@ export function money(n: number): string {
     minimumFractionDigits: 2,
   });
 }
+
+export type RecomendacionCorte = {
+  corte: Corte;
+  tallaBase: Talla;
+  razon: string;
+  notaPorCorte: Record<Corte, string>;
+};
+
+/**
+ * Recomienda el corte (Slim, Regular u Oversize) que mejor equilibra la proporción
+ * entre pecho, cintura, cadera y estatura del usuario para su talla sugerida.
+ */
+export function recomendarCorte(medidas: Medidas, tipo: TipoPrenda = 'superior'): RecomendacionCorte {
+  const tallaBase = tallaRecomendada(medidas, 'Regular', tipo);
+  const guia = GUIA_TALLAS[tallaBase];
+
+  const dropPechoCintura = medidas.chest - medidas.waist;
+  const holguraCinturaRango = guia.cintura[0] - medidas.waist;
+  const excesoCinturaRango = medidas.waist - guia.cintura[1];
+  const excesoCaderaRango = medidas.hip - guia.cadera[1];
+
+  const analisisSlim = analizarAjuste(medidas, tallaBase, 'Slim', tipo);
+  const slimTira = analisisSlim.zonas.some((z) => z.clave !== 'largo' && z.estado === 'tira');
+
+  const notaPorCorte: Record<Corte, string> = {
+    Slim: 'Reduce tela sobrante en cintura y controla el largo',
+    Regular: 'Caída recta equilibrada (+5 cm en pecho)',
+    Oversize: 'Máxima soltura (+11 cm) y hombro caído',
+  };
+
+  // 1. Si la cintura o cadera supera el rango estándar de la talla, o la estatura es alta para la talla -> Oversize
+  if (excesoCinturaRango > 3 || excesoCaderaRango > 4) {
+    return {
+      corte: 'Oversize',
+      tallaBase,
+      razon:
+        `Para tu talla ${tallaBase}, tu cintura (${medidas.waist} cm) y cadera (${medidas.hip} cm) ` +
+        'se benefician de los +11 a +13 cm de holgura del corte Oversize, evitando que la prenda ciña o tire en la zona media.',
+      notaPorCorte,
+    };
+  }
+
+  if (medidas.h > guia.estatura[1] + 3 && holguraCinturaRango < 2) {
+    return {
+      corte: 'Oversize',
+      tallaBase,
+      razon:
+        `Con ${medidas.h} cm de estatura y ${medidas.chest} cm de pecho, el corte Oversize suma +4 cm de largo ` +
+        `y una caída de hombro más proporcional a tu altura en talla ${tallaBase}.`,
+      notaPorCorte,
+    };
+  }
+
+  // 2. Si tiene silueta en V pronunciada (cintura estrecha respecto al pecho/talla) o estatura compacta sin que Slim tire -> Slim
+  if (!slimTira && (holguraCinturaRango >= 3 || dropPechoCintura >= 17 || (medidas.h < guia.estatura[0] && excesoCinturaRango <= 0))) {
+    const detalleAltura =
+      medidas.h < guia.estatura[0] ? ` y tu estatura de ${medidas.h} cm` : '';
+    const detalleProporcion =
+      tipo === 'inferior'
+        ? `tu proporción entre cadera (${medidas.hip} cm) y cintura (${medidas.waist} cm)`
+        : `tu diferencia entre pecho (${medidas.chest} cm) y cintura (${medidas.waist} cm)`;
+
+    return {
+      corte: 'Slim',
+      tallaBase,
+      razon:
+        `Por ${detalleProporcion}${detalleAltura}, en talla ${tallaBase} un corte amplio dejaría demasiada tela suelta en cintura y cadera. ` +
+        'El corte Slim recoge el torso y ajusta el largo a tu silueta.',
+      notaPorCorte,
+    };
+  }
+
+  // 3. Proporciones equilibradas dentro del rango de la talla -> Regular
+  return {
+    corte: 'Regular',
+    tallaBase,
+    razon:
+      `Tus medidas (${medidas.chest} cm de pecho, ${medidas.waist} cm de cintura y ${medidas.hip} cm de cadera) ` +
+      `caen de forma equilibrada en la talla ${tallaBase}: el corte Regular te da una caída limpia sin ceñir ni sobrar tela.`,
+    notaPorCorte,
+  };
+}
+
